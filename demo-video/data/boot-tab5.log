@@ -1,0 +1,210 @@
+Booting Linux on hartid 0
+Linux version 7.2.11 (builder@c1c42c81cfb5) (riscv32-buildroot-linux-uclibc-gcc.br_real (Buildroot 2025.02.15) 13.4.0, GNU ld (GNU Binutils) 2.43.1) #1 SMP Sun Nov 22 00:08:46 UTC 2026
+Machine model: M5Stack Tab5
+earlycon: esp32p4usbjtag0 at MMIO32 0x500d2000 (options '')
+printk: legacy bootconsole [esp32p4usbjtag0] enabled
+OF: reserved mem: 0x499c0000..0x499fffff (256 KiB) nomap non-reusable boot-partition-res@499c0000
+OF: reserved mem: 0x499bf000..0x499bffff (4 KiB) nomap non-reusable boot-update-request@499bf000
+nommu_userspace_pool: reserved 4096 KiB at 0x495af000 for user mmap allocations
+OF: reserved mem: initialized node nommu-userspace-pool@495af000, compatible id linux,nommu-userspace-pool
+OF: reserved mem: 0x495af000..0x499aefff (4096 KiB) map non-reusable nommu-userspace-pool@495af000
+OF: reserved mem: 0x499af000..0x499befff (64 KiB) map non-reusable ramoops@499af000
+nommu_userspace_pool: reserved 6144 KiB at 0x49a00000 for user mmap allocations
+OF: reserved mem: initialized node nommu-userspace-pool@49a00000, compatible id linux,nommu-userspace-pool
+OF: reserved mem: 0x49a00000..0x49ffffff (6144 KiB) map non-reusable nommu-userspace-pool@49a00000
+OF: reserved mem: 0x49000000..0x491c2fff (1804 KiB) nomap non-reusable framebuffer@49fdf000
+Reserved memory: created DMA memory pool at 0x4ff50000, size 0 MiB
+OF: reserved mem: initialized node i2s0-dma@4ff50000, compatible id shared-dma-pool
+OF: reserved mem: 0x4ff50000..0x4ff7ffff (192 KiB) nomap non-reusable i2s0-dma@4ff50000
+Falling back to deprecated "riscv,isa"
+This kernel does not support systems with F but not D
+riscv: base ISA extensions acim
+riscv: ELF capabilities acim
+Ticket spinlock: enabled
+Zone ranges:
+  Normal   [mem 0x0000000048000000-0x0000000049ffffff]
+Movable zone start for each node
+Early memory node ranges
+  node   0: [mem 0x0000000048000000-0x0000000048ffffff]
+  node   0: [mem 0x0000000049000000-0x00000000491c2fff]
+  node   0: [mem 0x00000000491c3000-0x00000000499befff]
+  node   0: [mem 0x00000000499bf000-0x00000000499fffff]
+  node   0: [mem 0x0000000049a00000-0x0000000049ffffff]
+Initmem setup node 0 [mem 0x0000000048000000-0x0000000049ffffff]
+percpu: max_distance=0x1a000 too large for vmalloc space 0x0
+percpu: Embedded 13 pages/cpu s23308 r8192 d21748 u53248
+percpu: wasting 6 pages per chunk
+Kernel command line: earlycon=esp32p4usbjtag,mmio32,0x500d2000 console=tty0 console=ttyGS1,115200n8 loglevel=7 consoleblank=0 fbcon=font:TER16x32 fbcon=rotate:3 root=/dev/mtdblock0 rootfstype=squashfs ro init=/sbin/init maxcpus=2
+printk: log buffer data + meta data: 131072 + 409600 = 540672 bytes
+Dentry cache hash table entries: 2048 (order: 1, 8192 bytes, linear)
+Inode-cache hash table entries: 1024 (order: 0, 4096 bytes, linear)
+Built 1 zonelists, mobility grouping on.  Total pages: 8192
+mem auto-init: stack:all(zero), heap alloc:off, heap free:off
+SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=2, Nodes=1
+rcu: Hierarchical RCU implementation.
+rcu: 	RCU event tracing is enabled.
+rcu: RCU calculated value of scheduler-enlistment delay is 25 jiffies.
+NR_IRQS: 64, nr_irqs: 64, preallocated irqs: 0
+riscv-intc: 32 local interrupts mapped
+esp32p4-clic: dropped boot-shim route: matrix 0 source 8 -> slot 16
+esp32p4-clic: dropped boot-shim route: matrix 0 source 44 -> slot 22
+esp32p4-clic: dropped boot-shim route: matrix 0 source 53 -> slot 18
+esp32p4-clic: dropped boot-shim route: matrix 0 source 79 -> slot 17
+esp32p4-clic: dropped boot-shim route: matrix 0 source 83 -> slot 41
+esp32p4-clic: dropped boot-shim route: matrix 0 source 127 -> slot 43
+esp32p4-clic: 240 IRQ slots, INTMTX routing enabled
+esp32p4-ipi: providing IPIs using HP CPU_INT_FROM_CPU registers
+rcu: srcu_init: Setting srcu_struct sizes based on contention.
+clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 7645041785100000 ns
+clocksource: esp32p4-systimer: mask: 0xfffffffffffff max_cycles: 0x3b0a9be80, max_idle_ns: 440795202120 ns
+sched_clock: 52 bits at 16MHz, resolution 62ns, wraps every 2199023255531ns
+esp32p4-systimer: SYSTIMER @ 16000000 Hz, CPU0 IRQ 17/target0, CPU1 IRQ 23/target1
+Console: colour dummy device 80x25
+printk: legacy console [tty0] enabled
+Calibrating delay loop (skipped), value calculated using timer frequency.. 32.00 BogoMIPS (lpj=64000)
+pid_max: default: 32768 minimum: 301
+Mount-cache hash table entries: 1024 (order: 0, 4096 bytes, linear)
+Mountpoint-cache hash table entries: 1024 (order: 0, 4096 bytes, linear)
+VFS: Finished mounting rootfs on nullfs
+rcu: Hierarchical SRCU implementation.
+rcu: 	Max phase no-delay instances is 1000.
+smp: Bringing up secondary CPUs ...
+KCC68 RELEASE cpu=1 stage=c6810001
+C67 CALLIN cpu=1 hart=1
+C67 ONLINE cpu=1
+C67 COMPLETE cpu=1
+C67 STARTUP cpu=1
+smp: Brought up 1 node, 2 CPUs
+Memory: 11608K/32768K available (4214K kernel code, 1280K rwdata, 924K rodata, 964K init, 201K bss, 20380K reserved, 0K cma-reserved)
+devtmpfs: initialized
+posixtimers hash table entries: 1024 (order: 1, 8192 bytes, linear)
+futex hash table entries: 512 (32768 bytes on 1 NUMA nodes, total 32 KiB, linear).
+nommu_userspace_pool: user pool allocation algorithm: best-fit
+nommu_userspace_pool: 4096 KiB at 0x495af000 serves NOMMU user mmap allocations
+nommu_userspace_pool: 6144 KiB at 0x49a00000 serves NOMMU user mmap allocations
+NET: Registered PF_NETLINK/PF_ROUTE protocol family
+esp32p4_cache: registered ROM-thunk noncoherent ops, block=64
+pstore: Using crash dump compression: deflate
+printk: legacy console [ramoops-1] enabled
+pstore: Registered ramoops as persistent store backend
+ramoops: using 0x10000@0x499af000, ecc: 16
+SCSI subsystem initialized
+usbcore: registered new interface driver usbfs
+usbcore: registered new interface driver hub
+usbcore: registered new device driver usb
+pps_core: LinuxPPS API ver. 1 registered
+pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <giometti@linux.it>
+PTP clock support registered
+Advanced Linux Sound Architecture Driver Initialized.
+Bluetooth: Core ver 2.22
+NET: Registered PF_BLUETOOTH protocol family
+Bluetooth: HCI device and connection manager initialized
+Bluetooth: HCI socket layer initialized
+Bluetooth: L2CAP socket layer initialized
+Bluetooth: SCO socket layer initialized
+clocksource: Switched to clocksource esp32p4-systimer
+NET: Registered PF_INET protocol family
+IP idents hash table entries: 2048 (order: 2, 16384 bytes, linear)
+tcp_listen_portaddr_hash hash table entries: 512 (order: 0, 4096 bytes, linear)
+Table-perturb hash table entries: 65536 (order: 6, 262144 bytes, linear)
+TCP established hash table entries: 1024 (order: 0, 4096 bytes, linear)
+TCP bind hash table entries: 1024 (order: 2, 16384 bytes, linear)
+TCP: Hash tables configured (established 1024 bind 1024)
+UDP hash table entries: 256 (order: 2, 14336 bytes, linear)
+NET: Registered PF_UNIX/PF_LOCAL protocol family
+cpu0: scalar unaligned word access speed is 1.47x byte access speed (fast)
+cpu1: scalar unaligned word access speed is 1.47x byte access speed (fast)
+Initialise system trusted keyrings
+workingset: timestamp_bits=30 (anon: 25) max_order=12 bucket_order=0 (anon: 0)
+squashfs: version 4.0 (2009/01/31) Phillip Lougher
+Key type asymmetric registered
+Asymmetric key parser 'x509' registered
+Block layer SCSI generic (bsg) driver version 0.4 loaded (major 247)
+io scheduler mq-deadline registered
+io scheduler kyber registered
+io scheduler bfq registered
+gpio gpiochip0: Static allocation of GPIO base is deprecated, use dynamic allocation.
+esp32p4-gpio 500e0000.gpio: esp32p4-gpio: 32 GPIOs (bank 0, hw 0..31) at (ptrval), irq enabled
+gpio gpiochip1: Static allocation of GPIO base is deprecated, use dynamic allocation.
+esp32p4-gpio 500e0000.gpio: esp32p4-gpio: 32 GPIOs (bank 1, hw 32..63) at (ptrval)
+esp32p4-ledc 500d3000.pwm: registered 8 LEDC channels (XTAL clock)
+simple-framebuffer 49000ec0.framebuffer: framebuffer at 0x49000ec0, 0x1c2000 bytes
+simple-framebuffer 49000ec0.framebuffer: format=r5g6b5, mode=720x1280x16, linelength=1440
+Console: switching to colour frame buffer device 80x22
+simple-framebuffer 49000ec0.framebuffer: fb0: simplefb registered!
+500ca000.serial: ttyS0 at MMIO 0x500ca000 (irq = 18, base_baud = 2500000) is a ESP32-P4 UART
+500d2000.serial: ttyGS1 at MMIO 0x500d2000 (irq = 19, base_baud = 0) is a ESP32S3 ACM
+printk: legacy console [ttyGS1] enabled
+printk: legacy console [ttyGS1] enabled
+printk: legacy bootconsole [esp32p4usbjtag0] disabled
+printk: legacy bootconsole [esp32p4usbjtag0] disabled
+brd: module loaded
+loop: module loaded
+esp32p4-dsi-scanout 50081000.dsi-scanout: keeping DSI scan-out alive: GDMA ch0 lli @0x4ff3b500, frame counter in sysfs
+physmap-flash 40050000.flash: physmap platform flash device: [mem 0x40050000-0x4074ffff]
+spi_esp32p4_fastbb spi-esp32p4-fastbb: controller is unqueued, this is deprecated
+dwc2 50000000.usb: DWC OTG Controller
+dwc2 50000000.usb: new USB bus registered, assigned bus number 1
+dwc2 50000000.usb: irq 27, io mem 0x50000000
+hub 1-0:1.0: USB hub found
+hub 1-0:1.0: 1 port detected
+usbcore: registered new interface driver usb-storage
+i2c_dev: i2c /dev entries driver
+ES_WDT WDT_FEED_COUNT=1 last_feed_jiffies=4294892785
+mmc_spi spi0.0: SD/MMC host mmc0, no WP, no poweroff, cd polling
+dw_mmc 50083000.mmc: fifo-depth property not found, using value of FIFOTH register as default
+usbcore: registered new interface driver usbhid
+dw_mmc 50083000.mmc: IDMAC supports 32-bit address mode.
+usbhid: USB HID core driver
+esp32-p4-i2s 500c6000.i2s: assigned reserved memory node i2s0-dma@4ff50000
+coherent DMA allocations not supported on this platform.
+esp32-p4-i2s 500c6000.i2s: ESP32-P4 I2S0 registered
+dw_mmc 50083000.mmc: IDMAC: noncoherent descriptor ring with explicit ownership sync
+NET: Registered PF_PACKET protocol family
+dw_mmc 50083000.mmc: Using internal DMA controller.
+Loading compiled-in X.509 certificates
+dw_mmc 50083000.mmc: IDMAC bounce buffer for PIO reads allocated (1024 bytes)
+st7123-touch 0-0055: st7123: fw 1 rev 1.80.1.16 max 720x1280 touches 10
+dw_mmc 50083000.mmc: Version ID is 270a
+input: st7123-touch as /devices/platform/i2c-gpio/i2c-0/0-0055/input/input0
+dw_mmc 50083000.mmc: DW MMC controller at irq 22,32 bit host data width,512 deep fifo
+mmc0: host does not support reading read-only switch, assuming write-enable
+mmc_host mmc1: card is non-removable.
+mmc0: new SDHC card on SPI
+mmc_host mmc1: Bus speed = 40000000Hz (req 400000Hz, actual 400000HZ div = 50)
+mmcblk0: mmc0:0000 USD 29.7 GiB
+ES_SDIO_CLOCK_HW slot=1 bus_hz=40000000 ios_clock_hz=400000 actual_clock_hz=400000 divider=50 clkdiv=0x00000032 clkena=0x00020002
+pi4ioe5v6408 0-0043: registered, dir=0x6f out=0x20 in=0x10
+mmc1: queuing unknown CIS tuple 0x01 [d9 01 ff] (3 bytes)
+pi4ioe5v6408 0-0044: registered, dir=0xb9 out=0x09 in=0x00
+mmc1: queuing unknown CIS tuple 0x1a [01 01 00 02 07] (5 bytes)
+ mmcblk0: p1
+mmc1: queuing unknown CIS tuple 0x1b [c1 41 30 30 ff ff ff ff] (8 bytes)
+mmc_host mmc1: Bus speed = 40000000Hz (req 25000000Hz, actual 20000000HZ div = 1)
+ES_SDIO_CLOCK_HW slot=1 bus_hz=40000000 ios_clock_hz=25000000 actual_clock_hz=20000000 divider=1 clkdiv=0x00000001 clkena=0x00020002
+mmc1: new SDIO card at address 0001
+rtc-ds1307 0-0032: registered as rtc0
+rtc-ds1307 0-0032: setting system clock to 2026-11-24T10:05:53 UTC (1795514753)
+ina2xx 0-0041: power monitor ina226 (Rshunt = 5000 uOhm)
+i2c-gpio i2c-gpio: using lines 31 (SDA) and 32 (SCL)
+input: tab5-keyboard as /devices/platform/i2c-gpio-1/i2c-1/1-006d/input/input1
+tab5-keyboard 1-006d: tab5-keyboard: absent, watching for attach
+i2c-gpio i2c-gpio-1: using lines 0 (SDA) and 1 (SCL)
+input: Tab5-ES8388 Headphones as /devices/platform/sound/sound/card0/input2
+bootflash: flash id 464018, /boot commits without a reboot
+lp_core: reserve 0x50108100+16384, stopped
+sleep: wake_reason=reset slept_ms=0 button=0 skipped=none
+cfg80211: Loading compiled-in X.509 certificates for regulatory database
+Loaded X.509 cert 'sforshee: 00b28ddf47aef9cea7'
+Loaded X.509 cert 'wens: 61c038651aabdcf94bd0ac7ff06c7248db18c600'
+clk: Disabling unused clocks
+ALSA device list:
+  #0: Tab5-ES8388
+faux_driver regulatory: Direct firmware load for regulatory.db failed with error -2
+cfg80211: failed to load regulatory.db
+VFS: Mounted root (squashfs filesystem) readonly on device 31:0.
+devtmpfs: mounted
+VFS: Pivoted into new rootfs
+Freeing unused kernel image (initmem) memory: 960K
+This architecture does not have kernel memory protection.
+Run /sbin/init as init process

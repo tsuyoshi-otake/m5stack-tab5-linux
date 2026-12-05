@@ -1,0 +1,19 @@
+[
+ {"ev": "T 4 20", "note": "tap Wi-Fi"},
+ {"ev": "T 4 60", "note": "tap SSID"},
+ {"ev": "K h"}, {"ev": "K o"}, {"ev": "K m"}, {"ev": "K e"}, {"ev": "K -"},
+ {"ev": "K w"}, {"ev": "K i"}, {"ev": "K f"}, {"ev": "K i"},
+ {"ev": "K enter", "note": "enter SSID"},
+ {"ev": "T 20 18", "note": "continue"},
+ {"ev": "T 8 20", "note": "tap passphrase"},
+ {"ev": "K e"}, {"ev": "K x"}, {"ev": "K a"}, {"ev": "K m"}, {"ev": "K p"}, {"ev": "K l"}, {"ev": "K e"},
+ {"ev": "K -"}, {"ev": "K p"}, {"ev": "K a"}, {"ev": "K s"}, {"ev": "K s"},
+ {"ev": "K enter", "note": "enter passphrase"},
+ {"ev": "T 20 18", "note": "continue"},
+ {"ev": "T 4 20", "note": "tap mode"},
+ {"file": "run/status.txt", "text": "ip_address=192.168.1.23\n"},
+ {"ev": "T 4 60", "note": "pick sta"},
+ {"ev": "T 20 18", "note": "continue"},
+ {"ev": "T 20 18", "note": "back"},
+ {"ev": "T 20 18", "note": "exit"}
+]

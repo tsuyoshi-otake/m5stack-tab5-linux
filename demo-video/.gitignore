@@ -1,0 +1,5 @@
+node_modules/
+out/
+frames/
+# the boot capture is part of the film (the repository ignores *.log)
+!data/boot-tab5.log

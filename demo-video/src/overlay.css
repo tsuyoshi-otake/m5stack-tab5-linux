@@ -1,0 +1,244 @@
+html, body {
+  margin: 0;
+  background: #000;
+  overflow: hidden;
+}
+
+#stage {
+  position: relative;
+  width: 1920px;
+  height: 1080px;
+  transform-origin: 0 0;
+  overflow: hidden;
+}
+
+#view {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+#overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  color: #fff;
+  font-family: "Inter Variable", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  font-optical-sizing: auto;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: geometricPrecision;
+}
+
+#overlay > * {
+  position: absolute;
+  opacity: 0;
+  will-change: opacity, transform;
+}
+
+/* a soft darkening behind text that sits on the picture */
+.scrim-right {
+  right: 0;
+  top: 0;
+  width: 46%;
+  height: 100%;
+  background: linear-gradient(90deg, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 0.42) 55%, rgba(0, 0, 0, 0.62) 100%);
+}
+
+.scrim-left {
+  left: 0;
+  top: 0;
+  width: 58%;
+  height: 100%;
+  background: linear-gradient(270deg, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 0.45) 55%, rgba(0, 0, 0, 0.7) 100%);
+}
+
+.kicker {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 21px;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: #ff9a2a;
+}
+
+.kicker::before {
+  content: "";
+  width: 34px;
+  height: 3px;
+  border-radius: 2px;
+  background: #ff9a2a;
+}
+
+/* caption beside the device */
+.caption {
+  right: 76px;
+  top: 300px;
+  width: 520px;
+  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.55);
+}
+
+.caption .title {
+  margin-top: 20px;
+  font-size: 60px;
+  font-weight: 600;
+  line-height: 1.07;
+  letter-spacing: -0.012em;
+}
+
+.caption .sub {
+  margin-top: 24px;
+  font-size: 25.5px;
+  font-weight: 400;
+  line-height: 1.42;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+/* caption under the PC window */
+.caption.under {
+  top: 762px;
+  right: 76px;
+  width: 800px;
+}
+
+.caption.under .title {
+  margin-top: 12px;
+  font-size: 46px;
+}
+
+.caption.under .sub {
+  margin-top: 12px;
+  font-size: 23px;
+}
+
+/* opening and closing cards */
+.card {
+  left: 112px;
+  top: 0;
+  width: 800px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  text-shadow: 0 2px 24px rgba(0, 0, 0, 0.6);
+}
+
+.card .title {
+  margin-top: 26px;
+  font-size: 84px;
+  font-weight: 600;
+  line-height: 1.04;
+  letter-spacing: -0.022em;
+}
+
+.card .sub {
+  margin-top: 30px;
+  font-size: 31px;
+  line-height: 1.4;
+  color: rgba(255, 255, 255, 0.82);
+}
+
+.card .url {
+  margin-top: 34px;
+  font-family: "Cascadia Mono Variable", "Cascadia Mono", Consolas, "Courier New", monospace;
+  font-size: 27px;
+  color: #ffb45e;
+}
+
+.chips {
+  margin-top: 34px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.chips span {
+  padding: 8px 18px;
+  border: 1.5px solid rgba(255, 255, 255, 0.28);
+  border-radius: 999px;
+  font-size: 22px;
+  color: rgba(255, 255, 255, 0.9);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+/* small note top left */
+.badge {
+  left: 64px;
+  top: 54px;
+  padding: 9px 20px 10px;
+  border-radius: 999px;
+  background: rgba(12, 12, 14, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  font-size: 21px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.badge .bar {
+  margin-top: 8px;
+  height: 4px;
+  width: 220px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.18);
+  overflow: hidden;
+}
+
+.badge .bar i {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: #ff9a2a;
+}
+
+/* the PC in the SSH scene: a terminal window */
+.pc {
+  right: 76px;
+  top: 84px;
+  width: 800px;
+  height: 650px;
+  border-radius: 12px;
+  background: rgba(13, 15, 19, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.6), 0 2px 10px rgba(0, 0, 0, 0.5);
+  overflow: hidden;
+}
+
+.pc .bar {
+  height: 40px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 16px;
+  background: rgba(255, 255, 255, 0.055);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  font-size: 15.5px;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.pc .bar b {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.pc .bar span {
+  margin-left: 10px;
+}
+
+.pc pre {
+  margin: 0;
+  padding: 14px 20px;
+  font-family: "Cascadia Mono Variable", "Cascadia Mono", Consolas, "Courier New", monospace;
+  font-size: 16.2px;
+  line-height: 21.6px;
+  color: #d6d9df;
+  white-space: pre;
+}
+
+.pc pre .cur {
+  background: #d6d9df;
+  color: #0d0f13;
+}

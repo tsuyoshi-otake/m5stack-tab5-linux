@@ -1,0 +1,115 @@
+{
+ "setup": [
+  "cd /",
+  "rm -f /tmp/hello.py"
+ ],
+ "cleanup": [
+  "rm -f /tmp/hello.py",
+  "cd /"
+ ],
+ "steps": [
+  {
+   "type": "mark",
+   "name": "smp"
+  },
+  {
+   "type": "text",
+   "text": "uname -a"
+  },
+  {
+   "type": "key",
+   "key": "enter",
+   "until": "prompt"
+  },
+  {
+   "type": "text",
+   "text": "nproc"
+  },
+  {
+   "type": "key",
+   "key": "enter",
+   "until": "prompt"
+  },
+  {
+   "type": "mark",
+   "name": "vi"
+  },
+  {
+   "type": "text",
+   "text": "cd /tmp"
+  },
+  {
+   "type": "key",
+   "key": "enter",
+   "until": "prompt"
+  },
+  {
+   "type": "text",
+   "text": "vi hello.py"
+  },
+  {
+   "type": "key",
+   "key": "enter",
+   "quiet": 0.6
+  },
+  {
+   "type": "text",
+   "text": "i"
+  },
+  {
+   "type": "text",
+   "text": "import sys"
+  },
+  {
+   "type": "key",
+   "key": "enter"
+  },
+  {
+   "type": "text",
+   "text": "print(\"Hello from\", sys.implementation.name)"
+  },
+  {
+   "type": "key",
+   "key": "enter"
+  },
+  {
+   "type": "text",
+   "text": "cpus = open(\"/sys/devices/system/cpu/online\").read()"
+  },
+  {
+   "type": "key",
+   "key": "enter"
+  },
+  {
+   "type": "text",
+   "text": "print(\"CPUs online:\", cpus.strip())"
+  },
+  {
+   "type": "key",
+   "key": "esc",
+   "quiet": 0.5
+  },
+  {
+   "type": "text",
+   "text": ":wq"
+  },
+  {
+   "type": "key",
+   "key": "enter",
+   "until": "prompt"
+  },
+  {
+   "type": "mark",
+   "name": "python"
+  },
+  {
+   "type": "text",
+   "text": "python3 hello.py"
+  },
+  {
+   "type": "key",
+   "key": "enter",
+   "until": "prompt"
+  }
+ ]
+}
