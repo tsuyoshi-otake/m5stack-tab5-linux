@@ -49,6 +49,6 @@ xargs -P "$jobs" -L 1 sh -c '
 "$ffmpeg" -y -loglevel error -f concat -safe 0 -i "$list" -c copy -movflags +faststart out/tab5-demo.mp4
 node tools/mkaudio.mjs out/tab5-demo.wav
 "$ffmpeg" -y -loglevel error -i out/tab5-demo.mp4 -i out/tab5-demo.wav -map 0:v -map 1:a \
-  -c:v copy -c:a aac -b:a 160k -shortest -movflags +faststart out/tab5-demo-sound.mp4
+  -c:v copy -c:a aac -b:a 160k -movflags +faststart out/tab5-demo-sound.mp4
 echo "== done $(date +%H:%M:%S)"
 ls -l out/tab5-demo.mp4 out/tab5-demo-sound.mp4
