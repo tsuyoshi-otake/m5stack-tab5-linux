@@ -35,7 +35,7 @@ interruption, goes on from the first part that is not finished.
 | Where it is drawn | Option | Measured |
 | :--- | :--- | :--- |
 | Windows, on the GPU (Direct3D 11) | the default there | 1.1 s a frame on an Intel HD Graphics 4000 of 2012: about 65 min |
-| Anywhere, without a GPU (SwiftShader) | the default on Linux and macOS | about 34 s a frame on the CPU of that same machine (8 threads): 34 hours there, and hours on any CPU |
+| Anywhere, without a GPU (SwiftShader) | the default on Linux and macOS | about 34 s a frame on the CPU of that same machine: 34 hours there. 9.5 s a frame on a cloud Xeon; it draws on one core, so four parts at a time (`JOBS=4`) on four cores make the film in about two and a half hours |
 | Linux or macOS, on the GPU | `--angle vulkan`, `--angle metal` | not tried |
 
 The software renderer gives the same picture as the GPU (PSNR 52 dB between the
@@ -46,6 +46,7 @@ and depth of field, and `--scale 0.5` makes a 960x540 film.  `render-parts.sh` p
 ```
 RENDER_ARGS="--angle vulkan" sh tools/render-parts.sh
 RENDER_ARGS="--spp 4" CHROME=/opt/chrome/chrome sh tools/render-parts.sh
+JOBS=4 sh tools/render-parts.sh                   # no GPU: one part on each core
 ```
 
 On Linux Chrome is started with `--no-sandbox` (its sandbox does not start in

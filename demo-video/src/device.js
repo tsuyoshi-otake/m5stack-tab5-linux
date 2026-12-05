@@ -16,6 +16,7 @@ import { PANEL_W, PANEL_H } from './screen.js';
 export const TAB_W = 128;
 export const TAB_D = 80;
 export const TAB_H = 12;
+const TAB_R = 4; // corner radius of the Tab5's outline
 // Active area of the 5" 1280x720 panel, and where it sits in the glass.
 export const DISPLAY = { w: 110.7, d: 62.3, cx: -64 + 8.2 + 110.7 / 2, cz: -40 };
 
@@ -53,6 +54,20 @@ function slab(shape, h, bevel, curveSegments = 16) {
   g.translate(0, 0, bevel);
   g.rotateX(-Math.PI / 2);
   return g;
+}
+
+// After mirroring a geometry without an index: turn its triangles back to face out.
+function flipWinding(g) {
+  for (const a of Object.values(g.attributes)) {
+    const n = a.itemSize;
+    for (let i = 0; i < a.count; i += 3) {
+      for (let k = 0; k < n; k++) {
+        const t = a.array[(i + 1) * n + k];
+        a.array[(i + 1) * n + k] = a.array[(i + 2) * n + k];
+        a.array[(i + 2) * n + k] = t;
+      }
+    }
+  }
 }
 
 function flat(w, d) {
@@ -298,7 +313,7 @@ export function buildDevice() {
   tab.name = 'tab5';
   root.add(tab);
   // The white shell, with the glass set into its face.
-  add(slab(rr(TAB_W, TAB_D - 0.25, 4), TAB_H - 0.35, 0.7), mat.shell, 0, 0, -TAB_D / 2 - 0.125, tab);
+  add(slab(rr(TAB_W, TAB_D - 0.25, TAB_R), TAB_H - 0.35, 0.7), mat.shell, 0, 0, -TAB_D / 2 - 0.125, tab);
   add(slab(rr(TAB_W - 1.7, TAB_D - 1.95, 3.3), 0.9, 0.3), mat.glass, 0, TAB_H - 0.9, -TAB_D / 2 - 0.125, tab);
 
   // The panel: its picture is the emissive map; the glass in front keeps reflecting.
@@ -392,14 +407,36 @@ export function buildDevice() {
   kb.name = 'tab5-keyboard';
   root.add(kb);
   const kx = (x) => x - KB_W / 2; // keyboard drawing x -> world x
-  const seam = 0.3;
+  // The Tab5 sits in the keyboard's upper edge: the edge follows the Tab5's
+  // lower edge at `gap`, and at each end an ear rises into the space the
+  // Tab5's rounded corner leaves, so that the two sides run on in one line.
+  const gap = 0.15;
+  const tabEdge = -0.25; // the Tab5 shell's lower edge (z)
+  const top = tabEdge + gap; // the keyboard's upper edge (z)
   add(
-    slab(rr(KB_W, KB_D - seam, { tl: 0.6, tr: 0.6, bl: 4.2, br: 4.2 }), KB_H, 0.75),
-    mat.kb, 0, 0, seam + (KB_D - seam) / 2, kb,
+    slab(rr(KB_W, KB_D - top, { tl: 0.6, tr: 0.6, bl: 4.2, br: 4.2 }), KB_H, 0.75),
+    mat.kb, 0, 0, top + (KB_D - top) / 2, kb,
   );
-  // The black clips that hook into the Tab5's lower corners.
-  for (const sx of [-1, 1]) {
-    add(new THREE.BoxGeometry(2.4, 8.6, 6.4), mat.black, sx * (KB_W / 2 - 0.85), 5.6, -1.4, kb);
+  {
+    const R = TAB_R + gap; // the ear's hollow, around the centre of the Tab5's corner
+    const cx = KB_W / 2 - TAB_R;
+    const cz = tabEdge - TAB_R;
+    const a1 = Math.acos((TAB_R - 0.7) / R); // the ear ends where it is 0.7 wide
+    const ear = new THREE.Shape(); // in (x, -z), for the right-hand end
+    ear.moveTo(cx - 0.6, -(top + 0.8));
+    ear.lineTo(KB_W / 2, -(top + 0.8));
+    ear.lineTo(KB_W / 2, -(cz + R * Math.sin(a1)));
+    ear.lineTo(cx + R * Math.cos(a1), -(cz + R * Math.sin(a1)));
+    ear.absarc(cx, -cz, R, -a1, -Math.PI / 2, true);
+    ear.lineTo(cx - 0.6, -top);
+    for (const sx of [-1, 1]) {
+      const g = slab(ear, KB_H, 0.3, 24);
+      if (sx < 0) {
+        g.scale(-1, 1, 1);
+        flipWinding(g);
+      }
+      add(g, mat.kb, 0, 0, 0, kb);
+    }
   }
   // Three slots in the front face.
   for (const [sxm, len] of [[-38, 13], [0, 8], [38, 13]]) {
