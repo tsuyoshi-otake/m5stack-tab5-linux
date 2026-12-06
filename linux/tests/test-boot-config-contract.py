@@ -67,7 +67,10 @@ def main() -> None:
     # could not (exit 2), or for a factory reset.
     assert 'FLASH_HASH_FILE="/run/.boot-flash-md5"' in bootsync
     assert 'if [ "$rc" -eq 2 ] && auto_reboot_enabled; then' in bootsync
-    assert "\n\t\treboot\n" in bootsync
+    # Both go through import_reboot, which holds off during a C6 stock
+    # recovery (#46).
+    assert "\n\treboot\n" in bootsync
+    assert bootsync.count("\n\t\timport_reboot ") == 2
     assert "/run/.boot-flash-md5" in s05
     assert '"/sys/kernel/board/boot_commit"' in commit_helper
     assert "#define EXIT_STAGED_ONLY             2" in commit_helper

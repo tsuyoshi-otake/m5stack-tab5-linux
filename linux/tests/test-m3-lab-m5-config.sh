@@ -2637,7 +2637,7 @@ imgfile config.txt > "$tmp/pub/config.txt"
 
 # S40network's half: every release of the apply lock moves the count,
 # with builtins only, and a queued second request is counted once.
-sed -n '/^net_done()/,/^}/p;/^net_claim()/,/^}/p;/^net_acquire()/,/^}/p;/^net_apply()/,/^}/p' "$s40" \
+sed -n '/^net_done()/,/^}/p;/^net_claim()/,/^}/p;/^net_acquire()/,/^}/p;/^net_apply()/,/^}/p;/^net_drain()/,/^}/p' "$s40" \
 	> "$tmp/netfuncs.sh"
 (
 	NET_LOCK="$tmp/run/.netapply.lock"

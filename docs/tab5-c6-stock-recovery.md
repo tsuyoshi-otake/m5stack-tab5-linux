@@ -63,7 +63,8 @@ negative error. Read
 `/sys/module/esp32_sdio/parameters/stock_ota_result` and
 `stock_ota_bytes`. Progress is also recorded in
 `/run/.c6-stock-restore/progress.log` (volatile). The reservation stays
-until P4 reboot so link-watch cannot interfere. If state is 2, do not
+until P4 reboot so link-watch cannot interfere, and bootsyncd defers its
+own reboots (boot-drive factory reset, staged boot image) meanwhile. If state is 2, do not
 reset, rebind, or power off; a polling timeout is not proof of failure.
 No automatic retry is attempted. For a cancelled/unarmed attempt or
 confirmed pre-commit failure, inspect logs and reboot Linux only when no
@@ -94,6 +95,6 @@ outstanding; do not label the feature production-ready.
 
 ## Host-side safety gates
 
-The network acquisition guard serializes stale lock reclamation and start/stop/apply. An abandoned guard fails closed until reboot; never remove it during an ambiguous OTA. The recovery reservation remains until reboot even if the caller dies, and the link/SoftAP watch checks it separately. The app header is checked on the PC, on the board before network teardown, and again before OTA BEGIN.
+The network acquisition guard serializes stale lock reclamation and start/stop/apply. A contender retries a guard that is held for a moment; an abandoned guard still fails closed until reboot, and `S40network apply` then says so on the console instead of dropping requests silently; never remove it during an ambiguous OTA. `start` and `stop` hand the lock on to requests queued while they ran. An interrupt while the app is being staged (before any teardown) releases both reservations; from the quiesce step on they stay. While the reservation exists bootsyncd does not reboot the P4 for a factory reset or a staged boot image; it logs the deferral and the reboot is left to the operator. The recovery reservation remains until reboot even if the caller dies, and the link/SoftAP watch checks it separately. The app header is checked on the PC, on the board before network teardown, and again before OTA BEGIN.
 
 The host-side test suite includes explicit-state model checking, fault injection and targeted mutation tests (see the safety review linked from PR #47). These are not a proof of the kernel/SDIO implementation, physical flash behavior, or the actual factory image compatibility. Do not start destructive tests before the candidate build and the preconditions above are verified.

@@ -75,11 +75,15 @@ grep -q 'pending_save_on' "$daemon" && grep -q 'PENDING_MARK="/run/.bootsync-pen
 # 6. bootsyncd's own reboots (factory reset + the rc=2 staged image)
 #    are not pending saves: each drops the mark and refreshes SEEN_REF
 #    first, so rcK does not hold them for the full drain timeout.
-n_rb=$(echo "$body" | grep -c '	reboot$')
-n_off=$(echo "$body" | grep -B2 '	reboot$' | grep -c 'pending_save_off$')
-n_ref=$(echo "$body" | grep -B1 '	reboot$' |
+#    Both go through import_reboot (#46), the only place that reboots.
+rb_body=$(sed -n '/^import_reboot()/,/^}/p' "$daemon")
+n_rb=$(echo "$rb_body" | grep -c '	reboot$')
+n_off=$(echo "$rb_body" | grep -B2 '	reboot$' | grep -c 'pending_save_off$')
+n_ref=$(echo "$rb_body" | grep -B1 '	reboot$' |
 	grep -c 'touch -r "\$BOOT_IMG" "\$SEEN_REF"$')
-[ "$n_rb" -eq 2 ] && [ "$n_off" -eq 2 ] && [ "$n_ref" -eq 2 ] &&
+n_call=$(echo "$body" | grep -c '		import_reboot ')
+[ "$(echo "$body" | grep -c '	reboot$')" -eq 0 ] && [ "$n_call" -eq 2 ] &&
+	[ "$n_rb" -eq 1 ] && [ "$n_off" -eq 1 ] && [ "$n_ref" -eq 1 ] &&
 	ok "both self-reboots clear the mark and SEEN_REF first" ||
 	bad "self-reboot drain: reboot=$n_rb off=$n_off ref=$n_ref"
 

@@ -35,11 +35,20 @@ c6_stock_bundle() {
 		{ _c6_extra=; ! IFS= read -r _c6_extra && [ -z "$_c6_extra" ]; }
 	} < "$_c6_dir/restore.conf" ||
 		{ c6_stock_fail "invalid manifest"; return 1; }
-	[ "$_c6_format" = "format=tab5-c6-stock-v1" ] || return 1
-	case "$_c6_sha" in sha256=*) C6_STOCK_SHA=${_c6_sha#sha256=} ;; *) return 1 ;; esac
-	case "$_c6_bytes" in bytes=*) C6_STOCK_BYTES=${_c6_bytes#bytes=} ;; *) return 1 ;; esac
-	case "$_c6_slot" in slot_bytes=*) C6_STOCK_SLOT=${_c6_slot#slot_bytes=} ;; *) return 1 ;; esac
-	case "$C6_STOCK_SHA" in *[!0-9a-f]*) return 1 ;; esac
+	case "$_c6_format$_c6_sha$_c6_bytes$_c6_slot" in *"$(printf '\r')"*)
+		c6_stock_fail "restore.conf has CRLF line endings; prepare the bundle again"
+		return 1 ;;
+	esac
+	[ "$_c6_format" = "format=tab5-c6-stock-v1" ] ||
+		{ c6_stock_fail "unsupported manifest format"; return 1; }
+	case "$_c6_sha" in sha256=*) C6_STOCK_SHA=${_c6_sha#sha256=} ;;
+		*) c6_stock_fail "manifest line 2 is not sha256="; return 1 ;; esac
+	case "$_c6_bytes" in bytes=*) C6_STOCK_BYTES=${_c6_bytes#bytes=} ;;
+		*) c6_stock_fail "manifest line 3 is not bytes="; return 1 ;; esac
+	case "$_c6_slot" in slot_bytes=*) C6_STOCK_SLOT=${_c6_slot#slot_bytes=} ;;
+		*) c6_stock_fail "manifest line 4 is not slot_bytes="; return 1 ;; esac
+	case "$C6_STOCK_SHA" in *[!0-9a-f]*)
+		c6_stock_fail "digest must be lower-case hex"; return 1 ;; esac
 	[ "${#C6_STOCK_SHA}" -eq 64 ] &&
 		c6_stock_number "$C6_STOCK_BYTES" &&
 		c6_stock_number "$C6_STOCK_SLOT" &&
@@ -53,6 +62,31 @@ c6_stock_bundle() {
 c6_stock_status() {
 	C6_STOCK_RESULT=
 	IFS= read -r C6_STOCK_RESULT < "$C6_STOCK_PARAM/stock_ota_result"
+}
+
+# Reserve the network and stage a private, verified copy of the app, so
+# that no OTA depends on removable media or the network afterwards.  A
+# NOMMU allocation or copy failure is a refusal.  Nothing is torn down
+# here: every failure, and an interrupt, gives both reservations back.
+c6_stock_stage() {
+	net_acquire || { c6_stock_fail "network busy"; return 1; }
+	# Nothing has been torn down yet: an interrupt while staging gives
+	# both reservations back.  From the quiesce step on they stay.
+	trap 'rm -rf "$C6_STOCK_DIR" "$NET_LOCK"; exit 130' HUP INT TERM
+	umask 077
+	if ! mkdir "$C6_STOCK_DIR"; then
+		rm -rf "$NET_LOCK"
+		trap - HUP INT TERM
+		c6_stock_fail "cannot create $C6_STOCK_DIR; no OTA started"
+		return 1
+	fi
+	if ! cp "$C6_STOCK_IMAGE" "$C6_STOCK_DIR/image.bin" ||
+	   ! c6_stock_hash_file "$C6_STOCK_DIR/image.bin"; then
+		rm -rf "$C6_STOCK_DIR" "$NET_LOCK"
+		trap - HUP INT TERM
+		c6_stock_fail "could not stage verified app; no OTA started"
+		return 1
+	fi
 }
 
 c6_stock_recovery() {
@@ -95,20 +129,7 @@ c6_stock_recovery() {
 	IFS= read -r _c6_answer && [ "$_c6_answer" = RESTORE ] ||
 		{ c6_stock_fail "cancelled"; return 1; }
 
-	net_acquire || { c6_stock_fail "network busy"; return 1; }
-	umask 077
-	if ! mkdir "$C6_STOCK_DIR"; then
-		rm -rf "$NET_LOCK"
-		return 1
-	fi
-	# Verify a private, staged copy. No OTA depends on removable media or
-	# network afterwards. A NOMMU allocation or copy failure is a refusal.
-	if ! cp "$C6_STOCK_IMAGE" "$C6_STOCK_DIR/image.bin" ||
-	   ! c6_stock_hash_file "$C6_STOCK_DIR/image.bin"; then
-		rm -rf "$C6_STOCK_DIR" "$NET_LOCK"
-		c6_stock_fail "could not stage verified app; no OTA started"
-		return 1
-	fi
+	c6_stock_stage || return 1
 
 	# Leave the reservation, image and log in /run for this boot once
 	# network teardown begins. Do not automatically reset after a timeout.

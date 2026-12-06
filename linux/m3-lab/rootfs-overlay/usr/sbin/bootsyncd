@@ -355,6 +355,26 @@ ap_watch() {
 
 # Validate a snapshot of the drive, save it to flash and apply what changed.
 # Returns 1 when the snapshot was not imported.
+# The reboot import_snapshot asks for ($1 says why, for the log).  A
+# bootsyncd reboot is not a pending save: the import already committed, or
+# the image is staged in PSRAM and the shim writes it during this reboot,
+# so the mark is dropped and rcK does not hold the reboot for it.
+#
+# Never while a C6 stock recovery holds its reservation (#46): a P4 reboot
+# in the middle of the SDIO transfer leaves an OTA of unknown outcome.
+# The reset marker and the staged image both wait for the next reboot.
+import_reboot() {
+	if [ -d "$C6_STOCK_LOCK" ]; then
+		log "C6 recovery in progress: NOT rebooting ($1); reboot by hand when the recovery is over"
+		return 1
+	fi
+	tick 2
+	pending_save_off
+	touch -r "$BOOT_IMG" "$SEEN_REF"
+	reboot
+	while true; do tick 60; done
+}
+
 import_snapshot() {
 	pending_save_on
 	# #43: while the kernel could not read/mount the flashed boot image,
@@ -515,25 +535,12 @@ import_snapshot() {
 	if [ "$RESET" -eq 1 ]; then
 		# The reset runs in S05 at boot: restart into it.
 		log "factory-reset on the drive; rebooting to reset"
-		tick 2
-		# A bootsyncd reboot is not a pending save: the import above
-		# already committed (or the image is staged in PSRAM for the
-		# shim), so rcK must not hold this reset for the mark.
-		pending_save_off
-		touch -r "$BOOT_IMG" "$SEEN_REF"
-		reboot
-		while true; do tick 60; done
+		import_reboot "factory reset"
 	fi
 	if [ "$rc" -eq 2 ] && auto_reboot_enabled; then
 		# A staged image survives only a software reboot.
 		log "Rebooting to commit the image to flash (auto_reboot=no in config.txt turns this off)"
-		tick 2
-		# rc=2: the image is in PSRAM and the shim writes it during
-		# this reboot -- safe, so drop the mark for rcK the same way.
-		pending_save_off
-		touch -r "$BOOT_IMG" "$SEEN_REF"
-		reboot
-		while true; do tick 60; done
+		import_reboot "image commit"
 	fi
 	if [ -n "$NET_KEYS" ]; then
 		log "Configuration changed:$NET_KEYS; applying"

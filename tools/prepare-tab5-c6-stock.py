@@ -54,9 +54,11 @@ def prepare(app: Path, output: Path, digest: str, slot_bytes: int) -> None:
     validate_app(data, digest, slot_bytes)
     output.mkdir()
     (output / "network_adapter.bin").write_bytes(data)
-    (output / "restore.conf").write_text(
+    # Bytes, not text: the board compares each line exactly, and text mode
+    # on Windows would write CRLF.
+    (output / "restore.conf").write_bytes(
         f"format=tab5-c6-stock-v1\nsha256={digest.lower()}\n"
-        f"bytes={len(data)}\nslot_bytes={slot_bytes}\n", encoding="ascii"
+        f"bytes={len(data)}\nslot_bytes={slot_bytes}\n".encode("ascii")
     )
 
 

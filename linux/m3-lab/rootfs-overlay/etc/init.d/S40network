@@ -853,7 +853,14 @@ net_claim() {
 
 net_acquire() {
 	_net_guard="$NET_LOCK.guard"
-	mkdir "$_net_guard" 2>/dev/null || return 1
+	# The guard is held for a few builtins only, so a contender retries
+	# briefly instead of reporting a free lock as busy.  A guard that
+	# outlasts the retries was abandoned (its holder was killed).
+	_net_try=0
+	until mkdir "$_net_guard" 2>/dev/null; do
+		_net_try=$((_net_try + 1))
+		[ "$_net_try" -lt 20 ] || return 1
+	done
 	_net_claimed=1
 	if [ ! -d "$C6_STOCK_LOCK" ]; then
 		if net_claim; then
@@ -1007,8 +1014,20 @@ net_apply() {
 	# just-released lock is picked up instead of stranding our queued keys.
 	if ! net_acquire; then
 		net_tick 1
-		net_acquire || return 0
+		if ! net_acquire; then
+			# Not silent: with an abandoned guard nothing would ever
+			# drain the queue, and only a reboot clears it.
+			[ -d "$NET_LOCK.guard" ] && [ ! -d "$NET_LOCK" ] &&
+				net_note "M3-lab: network apply blocked by an abandoned lock guard ($NET_LOCK.guard); reboot to clear it"
+			return 0
+		fi
 	fi
+	net_drain
+	return 0
+}
+
+# Drain the queued requests and give the lock back.  The caller holds it.
+net_drain() {
 	rounds=0
 	while :; do
 		passes=0
@@ -1034,6 +1053,17 @@ net_apply() {
 	return 0
 }
 
+# start and stop hold the lock too, so an apply that arrives meanwhile only
+# queues its keys.  Hand the lock on to them instead of stranding them.
+net_release() {
+	trap - EXIT
+	if [ -s "$NET_PENDING" ]; then
+		net_drain
+	else
+		rm -rf "$NET_LOCK"
+	fi
+}
+
 [ -p "$NET_TICK_FIFO" ] || mkfifo -m 600 "$NET_TICK_FIFO" 2>/dev/null || true
 
 # Prevent link-watch, config apply and manual network restarts from
@@ -1056,7 +1086,8 @@ case "${1:-start}" in
 		# the only thing bringing up lo: without it 127.0.0.1 is missing
 		# and a bind or connect to localhost fails with EADDRNOTAVAIL.
 		ifconfig lo 127.0.0.1 netmask 255.0.0.0 up 2>/dev/null || true
-		start ;;
+		start
+		net_release ;;
 	stop)
 		net_acquire || { echo "network busy" >&2; exit 1; }
 		trap 'rm -rf "$NET_LOCK"' EXIT
@@ -1066,6 +1097,7 @@ case "${1:-start}" in
 		ifconfig wlan0 down 2>/dev/null || true
 		rm -rf /var/run/wpa_supplicant* 2>/dev/null || true
 		net_status "STOPPED" "none" "none" "none" "none" "none"
+		net_release
 		;;
 	reload|restart)
 		net_apply full

@@ -37,7 +37,10 @@ class BundleTests(unittest.TestCase):
             out = Path(tmp) / "bundle"
             MOD.prepare(app, out, digest, 0x120000)
             self.assertEqual((out / "network_adapter.bin").read_bytes(), data)
-            self.assertIn(f"sha256={digest}\n", (out / "restore.conf").read_text())
+            self.assertEqual(
+                (out / "restore.conf").read_bytes(),
+                f"format=tab5-c6-stock-v1\nsha256={digest}\n"
+                f"bytes={len(data)}\nslot_bytes={0x120000}\n".encode("ascii"))
             with self.assertRaises(FileExistsError):
                 MOD.prepare(app, out, digest, 0x120000)
 

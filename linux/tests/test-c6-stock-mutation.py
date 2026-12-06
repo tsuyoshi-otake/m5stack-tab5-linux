@@ -151,6 +151,79 @@ c6_stock_bundle "$2"
             if run.returncode not in (0, 1):
                 raise AssertionError(f"bundle test crashed: {run}")
             results[name] = (run.returncode == 0) == expected
+            # A refusal says why (stderr), never a bare exit status.
+            results[name] &= expected or "C6 recovery: " in run.stderr
+        (folder / "network_adapter.bin").write_bytes(data)
+        lines = [f"format=tab5-c6-stock-v1", f"sha256={hashlib.sha256(data).hexdigest()}",
+                 f"bytes={len(data)}", f"slot_bytes={len(data)}"]
+        variants = {
+            # What text mode on Windows writes.
+            "crlf": "\r\n".join(lines) + "\r\n",
+            "format": "\n".join(["format=other"] + lines[1:]) + "\n",
+            "sha_key": "\n".join([lines[0], lines[1].replace("sha256=", "SHA256=")] + lines[2:]) + "\n",
+            "upper_digest": "\n".join([lines[0], "sha256=" + lines[1][7:].upper()] + lines[2:]) + "\n",
+        }
+        for name, manifest in variants.items():
+            (folder / "restore.conf").write_bytes(manifest.encode())
+            run = shell(script, helper, folder)
+            if run.returncode not in (0, 1):
+                raise AssertionError(f"bundle test crashed: {run}")
+            results[name] = run.returncode == 1 and "C6 recovery: " in run.stderr
+    return results
+
+
+def stage_results(source):
+    """c6_stock_stage: every failure and an interrupt give the locks back."""
+    results = {}
+    script = r'''
+. "$1"
+NET_LOCK=$2/net
+C6_STOCK_DIR=$2/stock
+C6_STOCK_IMAGE=$2/app.bin
+mode=$3
+net_acquire() { mkdir "$NET_LOCK"; }
+c6_stock_hash_file() { [ "$mode" != badhash ]; }
+cp() {
+    case "$mode" in
+        interrupt) kill -INT $$ ;;
+        hangup) kill -HUP $$ ;;
+        nocopy) return 1 ;;
+    esac
+    command cp "$@"
+}
+c6_stock_stage
+rc=$?
+# Reached only without a pending signal: the caller goes on to teardown.
+echo "staged rc=$rc"
+exit $rc
+'''
+    cases = [
+        # mode, exit status, locks left behind, "staged" line printed
+        ("ok", 0, True, True),
+        ("interrupt", 130, False, False),
+        ("hangup", 130, False, False),
+        ("nocopy", 1, False, True),
+        ("badhash", 1, False, True),
+        ("busy", 1, None, True),
+    ]
+    for mode, rc, kept, printed in cases:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            helper = tmp / "helper.sh"
+            helper.write_text(source)
+            (tmp / "app.bin").write_bytes(b"app")
+            if mode == "busy":
+                (tmp / "net").mkdir()
+            run = shell(script, helper, tmp, mode)
+            net, stock = (tmp / "net").exists(), (tmp / "stock").exists()
+            ok = run.returncode == rc and ("staged" in run.stdout) == printed
+            if kept is None:
+                # Somebody else's lock: left alone, nothing staged.
+                ok &= net and not stock
+            else:
+                ok &= net == kept and stock == kept
+                ok &= not kept or (tmp / "stock/image.bin").read_bytes() == b"app"
+            results[mode] = ok
     return results
 
 
@@ -269,6 +342,95 @@ exit 1
                  for _ in range(8)]
         codes = [p.wait(timeout=5) for p in procs]
         results["concurrent_reclaim"] = codes.count(0) == 1 and winners.exists() and winners.read_text().count("\n") == 1
+        shutil.rmtree(lock, ignore_errors=True)
+        # A guard that another acquirer holds for a moment is waited out,
+        # not reported as "busy": mkdir of the guard fails three times.
+        brief = r'''
+. "$1"
+NET_LOCK=$2
+C6_STOCK_LOCK=$3
+n=0
+mkdir() {
+    case "$1" in *.guard) n=$((n + 1)); [ "$n" -gt 3 ] || return 1 ;; esac
+    command mkdir "$@"
+}
+net_acquire
+'''
+        answer = shell(brief, helper, lock, stock)
+        results["guard_released_soon"] = (answer.returncode == 0 and lock.is_dir()
+                                          and not Path(str(lock)+".guard").exists())
+    return results
+
+
+def handoff_results(source):
+    """start/stop give the lock to the requests queued while they held it."""
+    code = function(source, "net_drain") + function(source, "net_release")
+    script = r'''
+. "$1"
+NET_LOCK=$2/net
+NET_PENDING=$2/pending
+net_dispatch() { printf '%s\n' "$*" >> "$NET_LOCK/../dispatched"; }
+net_done() { : > "$NET_LOCK.done"; }
+net_acquire() { mkdir "$NET_LOCK" 2>/dev/null; }
+mkdir "$NET_LOCK"
+trap 'rm -rf "$NET_LOCK"; : > "$NET_LOCK.trap"' EXIT
+net_release
+'''
+    results = {}
+    for name, pending in (("queued", "hostname\nssid psk\n"), ("idle", None)):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            helper = tmp / "net.sh"
+            helper.write_text(code)
+            if pending:
+                (tmp / "pending").write_text(pending)
+            run = shell(script, helper, tmp)
+            if run.returncode:
+                raise AssertionError(f"handoff test crashed: {run}")
+            sent = (tmp / "dispatched").read_text() if (tmp / "dispatched").exists() else ""
+            ok = not (tmp / "net").exists() and not (tmp / "net.trap").exists()
+            if pending:
+                ok &= sent == "hostname ssid psk\n" and not (tmp / "pending").exists()
+                ok &= (tmp / "net.done").exists()
+            else:
+                # Nothing was applied: no finished-apply count for m5-config.
+                ok &= sent == "" and not (tmp / "net.done").exists()
+            results[name] = ok
+    return results
+
+
+def reboot_results(source):
+    """bootsyncd never reboots the P4 while the recovery reservation exists."""
+    code = function(source, "import_reboot")
+    script = r'''
+. "$1"
+C6_STOCK_LOCK=$2/stock
+BOOT_IMG=$2/boot.img
+SEEN_REF=$2/seen
+: > "$BOOT_IMG"
+log() { printf '%s\n' "$*" >> "$C6_STOCK_LOCK.log"; }
+tick() { :; }
+pending_save_off() { : > "$C6_STOCK_LOCK.markoff"; }
+reboot() { : > "$C6_STOCK_LOCK.rebooted"; exit 42; }
+import_reboot "factory reset"
+exit $?
+'''
+    results = {}
+    for name, reserved in (("reserved", True), ("free", False)):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            fn = tmp / "func.sh"
+            fn.write_text(code)
+            if reserved:
+                (tmp / "stock").mkdir()
+            run = shell(script, fn, tmp)
+            rebooted = (tmp / "stock.rebooted").exists()
+            if reserved:
+                results[name] = (run.returncode == 1 and not rebooted
+                                 and not (tmp / "stock.markoff").exists()
+                                 and "NOT rebooting (factory reset)" in (tmp / "stock.log").read_text())
+            else:
+                results[name] = run.returncode == 42 and rebooted and (tmp / "stock.markoff").exists()
     return results
 
 
@@ -345,7 +507,19 @@ def main():
     ])
     count += mutation_suite(NETWORK.read_text(), network_results, [
         ("steal_stock_reservation", 'if [ ! -d "$C6_STOCK_LOCK" ]; then', 'if true; then'),
-        ("ignore_acquisition_guard", 'mkdir "$_net_guard" 2>/dev/null || return 1', 'mkdir "$_net_guard" 2>/dev/null || true'),
+        ("ignore_acquisition_guard", '[ "$_net_try" -lt 20 ] || return 1', '[ "$_net_try" -lt 20 ] || break'),
+        ("guard_never_retried", '[ "$_net_try" -lt 20 ] || return 1', 'return 1'),
+    ])
+    count += mutation_suite(NETWORK.read_text(), handoff_results, [
+        ("strand_queued_requests", 'if [ -s "$NET_PENDING" ]; then', 'if false; then'),
+        ("exit_trap_steals_next_lock", '\ttrap - EXIT\n', '\t:\n'),
+    ])
+    count += mutation_suite(HELPER.read_text(), stage_results, [
+        ("interrupt_keeps_reservation", """trap 'rm -rf "$C6_STOCK_DIR" "$NET_LOCK"; exit 130' HUP INT TERM""", ":"),
+        ("stage_failure_keeps_lock", '\t\trm -rf "$C6_STOCK_DIR" "$NET_LOCK"\n', '\t\t:\n'),
+    ])
+    count += mutation_suite(WATCH.read_text(), reboot_results, [
+        ("reboot_during_recovery", 'if [ -d "$C6_STOCK_LOCK" ]; then', 'if false; then'),
     ])
     count += mutation_suite(WATCH.read_text(), watch_results, [
         ("watch_ignores_stock_reservation", '[ -d "$C6_STOCK_LOCK" ] && return 0', ':'),
