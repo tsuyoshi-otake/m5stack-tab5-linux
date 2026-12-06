@@ -85,7 +85,7 @@ M5Stack's firmware is not redistributed here; keep the copy. The flash tool pins
 
 If esptool cannot connect, put the Tab5 into download mode as M5Stack's Tab5 documentation describes and try again.
 
-Going back to the stock firmware later is `esptool.py --chip esp32p4 --port COM13 write_flash 0x0 tab5-stock.bin`. That restores the P4 only; see the C6 note below.
+Going back to the stock firmware later is `esptool.py --chip esp32p4 --port COM13 write_flash 0x0 tab5-stock.bin`. That restores the P4 only; see the C6 note below. An **experimental, unverified** SDIO reverse-OTA candidate is described in [Tab5 C6 stock recovery](docs/tab5-c6-stock-recovery.md) (#46); restore the C6 first, and verify stock Wi-Fi after restoring the P4.
 
 ### 2. C6 firmware (one-time change)
 

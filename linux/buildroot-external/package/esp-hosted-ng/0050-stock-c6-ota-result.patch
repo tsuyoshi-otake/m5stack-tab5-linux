@@ -1,0 +1,216 @@
+Subject: [PATCH] SDIO: expose one-shot stock C6 OTA status for Tab5 recovery
+
+Use the upstream boot-event OTA path, but distinguish an acknowledged OTA END
+from an actual MCU boot; reject non-app images and never re-arm on reset.
+
+--- a/main.c
++++ b/main.c
+@@ -11,5 +11,6 @@
+ #include <linux/kernel.h>
+ #include <linux/gpio.h>
+-#include <linux/igmp.h>
++#include <linux/igmp.h>
++#include <linux/mutex.h>
+ 
+ #include "esp.h"
+@@ -53,5 +54,66 @@
+ 
+ module_param(ota_file, charp, S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH);
+-MODULE_PARM_DESC(ota_file, "Ota file to update ESP firmware");
++MODULE_PARM_DESC(ota_file, "Ota file to update ESP firmware");
++
++/* A separate, one-shot lab recovery request. Never retry after a reset.
++ * 0 idle, 1 armed, 2 transferring, 3 OTA END acknowledged, <0 failed.
++ * The Linux host cannot prove that the new (MCU protocol) app boots.
++ */
++static DEFINE_MUTEX(stock_ota_lock);
++static char stock_ota_path[256];
++static int stock_ota_result;
++static unsigned int stock_ota_bytes;
++module_param_named(stock_ota_result, stock_ota_result, int, 0444);
++module_param_named(stock_ota_bytes, stock_ota_bytes, uint, 0444);
++
++static int stock_ota_set(const char *val, const struct kernel_param *kp)
++{
++	size_t n = strcspn(val, "\n");
++	int ret = 0;
++
++	(void)kp;
++	if (!n || n >= sizeof(stock_ota_path) || (val[n] && val[n + 1]))
++		return -EINVAL;
++	mutex_lock(&stock_ota_lock);
++	if (n == 6 && !strncmp(val, "cancel", n)) {
++		if (stock_ota_result != 1)
++			ret = -EBUSY;
++		else {
++			stock_ota_path[0] = 0;
++			WRITE_ONCE(stock_ota_result, -ECANCELED);
++		}
++	} else if (stock_ota_result || (ota_file && *ota_file)) {
++		ret = -EBUSY;
++	} else if (val[0] != '/') {
++		ret = -EINVAL;
++	} else {
++		memcpy(stock_ota_path, val, n);
++		stock_ota_path[n] = 0;
++		WRITE_ONCE(stock_ota_bytes, 0);
++		WRITE_ONCE(stock_ota_result, 1);
++	}
++	mutex_unlock(&stock_ota_lock);
++	return ret;
++}
++
++static const struct kernel_param_ops stock_ota_ops = {
++	.set = stock_ota_set,
++};
++module_param_cb(stock_ota_request, &stock_ota_ops, NULL, 0200);
++
++static bool stock_ota_take(char *path)
++{
++	bool armed = false;
++
++	mutex_lock(&stock_ota_lock);
++	if (stock_ota_result == 1) {
++		strscpy(path, stock_ota_path, sizeof(stock_ota_path));
++		stock_ota_path[0] = 0;
++		WRITE_ONCE(stock_ota_result, 2);
++		armed = true;
++	}
++	mutex_unlock(&stock_ota_lock);
++	return armed;
++}
+ 
+ static void deinit_adapter(void);
+@@ -296,7 +358,8 @@
+ static int process_event_esp_bootup(struct esp_adapter *adapter, u8 *evt_buf, u8 len)
+ {
+-	int len_left = len, tag_len, ret = 0;
+-	u8 *pos;
+-	struct fw_data *fw_p;
++	int len_left = len, tag_len, ret = 0;
++	u8 *pos;
++	struct fw_data *fw_p;
++	char stock_path[sizeof(stock_ota_path)];
+ 
+ 	if (!adapter || !evt_buf)
+@@ -359,7 +422,16 @@
+ 		return -1;
+ 	}
+-	init_bt(adapter);
+-
+-	if (ota_file && strlen(ota_file) != 0) {
++	/* Run in the existing boot-event workqueue, while RX responses
++	 * are handled by the independent interface workqueue. */
++	if (stock_ota_take(stock_path)) {
++		ret = esp_start_ota(adapter, stock_path);
++		WRITE_ONCE(stock_ota_result, ret ? (ret < 0 ? ret : -ret) : 3);
++		esp_info("C6 stock OTA result=%d bytes=%u (boot not verified)\n",
++			 stock_ota_result, stock_ota_bytes);
++		return ret;
++	}
++	init_bt(adapter);
++
++	if (ota_file && strlen(ota_file) != 0) {
+ 		esp_info("OTA update requested: bin(%s)\n", ota_file);
+ 		esp_start_ota(adapter, ota_file);
+@@ -531,6 +603,8 @@
+ 	struct file *file;
+ 	ssize_t nread;
+-	int ret = 0;
+-	char *ota_chunk = kmalloc(OTA_CHUNK_SIZE, GFP_KERNEL);;
++	int ret = 0;
++	bool stock = READ_ONCE(stock_ota_result) == 2;
++	loff_t expected = 0;
++	char *ota_chunk = kmalloc(OTA_CHUNK_SIZE, GFP_KERNEL);
+ 
+ 	if (!ota_chunk) {
+@@ -549,6 +623,24 @@
+ 	}
+ 
+-	set_bit(ESP_OTA_IN_PROGRESS, &adapter->state_flags);
+-	if (cmd_process_ota_start(adapter->priv[ESP_STA_NW_IF]) != 0) {
++	/* Reject a merged flash image / bootloader / different chip before
++	 * starting an OTA write. The PC preparation tool checks the full
++	 * app image and the userspace helper stages and hashes it. */
++	if (stock) {
++		const unsigned char *h = (const unsigned char *)ota_chunk;
++		loff_t pos = 0;
++
++		expected = i_size_read(file_inode(file));
++		if (!S_ISREG(file_inode(file)->i_mode) || expected < 288 ||
++		    expected > 4 * 1024 * 1024 ||
++		    kernel_read(file, ota_chunk, 36, &pos) != 36 ||
++		    h[0] != 0xe9 || h[12] != 13 || h[13] != 0 ||
++		    h[32] != 0x32 || h[33] != 0x54 ||
++		    h[34] != 0xcd || h[35] != 0xab) {
++			ret = -EINVAL;
++			goto close_file;
++		}
++	}
++	set_bit(ESP_OTA_IN_PROGRESS, &adapter->state_flags);
++	if (cmd_process_ota_start(adapter->priv[ESP_STA_NW_IF]) != 0) {
+ 		esp_err("OTA Start failed\n");
+ 		ret = EINVAL;
+@@ -562,7 +654,13 @@
+ 			goto done;
+ 		}
+-		if (nread < OTA_CHUNK_SIZE) {
+-			break;
+-		}
++		if (stock) {
++			WRITE_ONCE(stock_ota_bytes, (unsigned int)file->f_pos);
++			if (file->f_pos > expected) {
++				ret = -EIO;
++				goto done;
++			}
++		} else if (nread < OTA_CHUNK_SIZE) {
++			break;
++		}
+ 	}
+ 
+@@ -574,5 +672,9 @@
+ 
+ 
+-	ret = cmd_process_ota_end(adapter->priv[ESP_STA_NW_IF]);
++	if (stock && file->f_pos != expected) {
++		ret = -EIO;
++		goto done;
++	}
++	ret = cmd_process_ota_end(adapter->priv[ESP_STA_NW_IF]);
+ 	if (ret != 0) {
+ 		esp_err("cmd_process_ota_end failed %d \n", ret);
+@@ -579,9 +681,10 @@
+ 	}
+ 
+-done:
+-	kfree(ota_chunk);
+-	filp_close(file, NULL);
+-	clear_bit(ESP_OTA_IN_PROGRESS, &adapter->state_flags);
+-	return ret;
++done:
++	clear_bit(ESP_OTA_IN_PROGRESS, &adapter->state_flags);
++close_file:
++	kfree(ota_chunk);
++	filp_close(file, NULL);
++	return ret;
+ }
+ 
+--- a/esp_cmd.c
++++ b/esp_cmd.c
+@@ -275,6 +275,12 @@
+-	if (!test_bit(ESP_DRIVER_ACTIVE, &adapter->state_flags))
+-		return 0;
+-
+-	if (ret == 0) {
++	if (!test_bit(ESP_DRIVER_ACTIVE, &adapter->state_flags)) {
++		/* A disappearing link is never an OTA acknowledgement. */
++		if (cmd_node->cmd_code == CMD_START_OTA_UPDATE ||
++		    cmd_node->cmd_code == CMD_START_OTA_WRITE ||
++		    cmd_node->cmd_code == CMD_START_OTA_END)
++			return -ENODEV;
++		return 0;
++	}
++
++	if (ret == 0) {
+ 		esp_err("Command[0x%X] timed out\n", cmd_node->cmd_code);
+ 		ret = -EINVAL;

@@ -839,6 +839,9 @@ net_done() {
 }
 
 net_acquire() {
+	# A recovery attempt owns SDIO until the next P4 boot. Do not steal
+	# its lock even if the foreground console process has gone away.
+	[ ! -d /run/.c6-stock-restore ] || return 1
 	if mkdir "$NET_LOCK" 2>/dev/null; then
 		echo $$ > "$NET_LOCK/pid"
 		return 0
@@ -1016,7 +1019,19 @@ net_apply() {
 
 [ -p "$NET_TICK_FIFO" ] || mkfifo -m 600 "$NET_TICK_FIFO" 2>/dev/null || true
 
+# Prevent link-watch, config apply and manual network restarts from
+# resetting the C6 while stock OTA is running or awaiting verification.
+if [ -d /run/.c6-stock-restore ]; then
+	echo "C6 recovery: SDIO reserved until P4 reboot; do not reset during OTA" >&2
+	exit 1
+fi
+
 case "${1:-start}" in
+	c6-stock-check|c6-stock-restore)
+		[ $# -eq 2 ] && [ -r /usr/lib/board/c6-stock-recovery.sh ] || exit 64
+		. /usr/lib/board/c6-stock-recovery.sh
+		c6_stock_recovery "$1" "$2"
+		exit $? ;;
 	start)
 		# This script replaces Buildroot's S40network, whose "ifup -a" was
 		# the only thing bringing up lo: without it 127.0.0.1 is missing

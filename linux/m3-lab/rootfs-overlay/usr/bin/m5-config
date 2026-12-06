@@ -683,6 +683,8 @@ usage() {
 	                             (returns when the change is live)
 	  m5-config set KEY ""       remove the key where valid
 	  m5-config set KEY -        read the value from stdin (secrets)
+	  m5-config check-c6 DIR     check a prepared Tab5 stock bundle
+	  m5-config restore-c6 DIR   experimental local-console recovery
 	set exits 0 saved, 1 rejected, 2 not saved (#43), 3 unconfirmed.
 	EOF
 	exit 64
@@ -2632,6 +2634,21 @@ menu_status() {
 	done
 }
 
+# The recovery helper is installed only in the Tab5 overlay. Leave the
+# menu before invoking it to release the NOMMU user pool and touch tty.
+menu_c6_recovery() {
+	if is_ssh; then msg "Use the local console"; pause; return; fi
+	if [ "$_TOUCH" = 1 ]; then
+		ttext "Stock bundle directory" 0 200 "/mnt/c6-stock" || return
+	else
+		ask "Stock bundle directory (empty cancels): " || return
+	fi
+	[ -n "$REPLY" ] || return
+	_c6dir=$REPLY
+	[ "$_TOUCH" = 1 ] && { _cleanup; scr_clear; }
+	exec /etc/init.d/S40network c6-stock-restore "$_c6dir"
+}
+
 # The main menu, with entries gated on the feature they need: no
 # board-name tests anywhere -- a missing backlight, sound card,
 # expander helper or ble-kbd tool hides the entry.
@@ -2666,6 +2683,8 @@ menu_main() {
 		[ "$ble" -eq 1 ] && item 7 "Bluetooth keyboard"
 		item 8 Power
 		item 9 Status
+		[ -r /usr/lib/board/c6-stock-recovery.sh ] && ! is_ssh &&
+			item 10 "Recovery (experimental)"
 		item 0 exit
 		menu_pick || return
 		case "$REPLY" in
@@ -2678,6 +2697,7 @@ menu_main() {
 			7) [ "$ble" -eq 1 ] && menu_blekbd ;;
 			8) menu_power ;;
 			9) menu_status ;;
+			10) [ -r /usr/lib/board/c6-stock-recovery.sh ] && menu_c6_recovery ;;
 			0) _pal_restore; scr_clear; exit 0 ;;
 		esac
 	done
@@ -2695,6 +2715,12 @@ case "${1:-menu}" in
 		;;
 	list) do_list ;;
 	get) [ $# -eq 2 ] || usage; do_get "$2" ;;
+	check-c6|restore-c6)
+		[ $# -eq 2 ] || usage
+		[ -r /usr/lib/board/c6-stock-recovery.sh ] || die "C6 recovery is Tab5 only"
+		is_ssh && die "use a local console, not SSH"
+		case "$1" in check-c6) _c6verb=c6-stock-check ;; *) _c6verb=c6-stock-restore ;; esac
+		exec /etc/init.d/S40network "$_c6verb" "$2" ;;
 	_kbdump) # host-test seam: the OSK layout table, one row per line
 		for _l in 0 1 2; do
 			for _r in 0 1 2 3 4; do
