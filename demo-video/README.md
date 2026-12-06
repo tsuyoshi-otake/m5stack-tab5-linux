@@ -56,6 +56,13 @@ The film is silent.  `--sound` adds a second file with a synthesised track: a
 click for every key press and a touch for every tap, made by `tools/mkaudio.mjs`
 from the same timeline as the picture.  It is not a recording of the keyboard.
 
+`MUSIC=track.mp3 sh tools/render-parts.sh` adds a third file, `out/tab5-demo-music.mp4`,
+with that music under the key sounds (`MUSIC_DB=-3` sets its level); with the
+parts already rendered this takes seconds.  The music is not in the repository.
+The film was made with "Early Encounter" by HoliznaCC0 (*Retro Gamer Soundtrack
+Vol. 2*, <https://holiznacc0.bandcamp.com/track/early-encounter>), an artist who
+releases under CC0; check the licence on that page before publishing.
+
 ## Where the pictures come from
 
 | On screen | Source |

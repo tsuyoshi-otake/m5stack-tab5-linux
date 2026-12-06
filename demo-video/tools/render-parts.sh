@@ -36,7 +36,7 @@ done
 # RENDER_ARGS: more options for render.mjs, such as "--angle vulkan"
 export RENDER_ARGS
 # shellcheck disable=SC2016
-xargs -P "$jobs" -L 1 sh -c '
+xargs -r -P "$jobs" -L 1 sh -c '
   echo "== part $1: $2 .. $3 s  $(date +%H:%M:%S)"
   if ! node tools/render.mjs --from "$2" --to "$3" --out "$4" $RENDER_ARGS > "$4.log" 2>&1; then
     echo "== part $1 failed:"
@@ -50,5 +50,12 @@ xargs -P "$jobs" -L 1 sh -c '
 node tools/mkaudio.mjs out/tab5-demo.wav
 "$ffmpeg" -y -loglevel error -i out/tab5-demo.mp4 -i out/tab5-demo.wav -map 0:v -map 1:a \
   -c:v copy -c:a aac -b:a 160k -movflags +faststart out/tab5-demo-sound.mp4
+# MUSIC=file: a third film, out/tab5-demo-music.mp4, with that music under the
+# key sounds: from its start, at MUSIC_DB (default -3 dB), faded out at the end.
+if [ -n "$MUSIC" ]; then
+  "$ffmpeg" -y -loglevel error -i out/tab5-demo.mp4 -i out/tab5-demo.wav -i "$MUSIC" -filter_complex \
+    "[2:a]aresample=48000,atrim=0:$dur,volume=${MUSIC_DB:--3}dB,afade=t=in:d=0.4,afade=t=out:st=$(awk -v d="$dur" 'BEGIN { print d - 4.5 }'):d=4.5[m];[1:a][m]amix=inputs=2:normalize=0,alimiter=limit=0.89[a]" \
+    -map 0:v -map "[a]" -c:v copy -c:a aac -b:a 192k -movflags +faststart out/tab5-demo-music.mp4
+fi
 echo "== done $(date +%H:%M:%S)"
-ls -l out/tab5-demo.mp4 out/tab5-demo-sound.mp4
+ls -l out/tab5-demo*.mp4
