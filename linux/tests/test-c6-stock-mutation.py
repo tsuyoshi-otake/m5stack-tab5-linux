@@ -244,7 +244,11 @@ net_acquire
         shutil.rmtree(lock)
         Path(str(lock)+".guard").mkdir()
         results["acquisition_in_progress"] = run() == 1 and not lock.exists()
-        Path(str(lock)+".guard").rmdir()
+        guard = Path(str(lock)+".guard")
+        if guard.exists():
+            guard.rmdir()
+        if lock.exists():
+            shutil.rmtree(lock)
         # Concurrent claimers both target the same stale owner; exactly
         # one keeps the lock while alive. Parent releases after both exit.
         lock.mkdir()
@@ -264,7 +268,7 @@ exit 1
         procs = [subprocess.Popen(["sh","-c",held,"test",str(helper),str(lock),str(stock),str(winners)])
                  for _ in range(8)]
         codes = [p.wait(timeout=5) for p in procs]
-        results["concurrent_reclaim"] = codes.count(0) == 1 and winners.read_text().count("\n") == 1
+        results["concurrent_reclaim"] = codes.count(0) == 1 and winners.exists() and winners.read_text().count("\n") == 1
     return results
 
 
