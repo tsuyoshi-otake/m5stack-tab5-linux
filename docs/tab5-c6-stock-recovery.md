@@ -91,3 +91,9 @@ outstanding; do not label the feature production-ready.
 - On a spare board with ISP recovery ready: interrupt transfer, fail
   BEGIN/WRITE/END, lose link, and power loss. Record whether NG remains
   bootable or ISP recovery is required; no guarantee before testing.
+
+## Host-side safety gates
+
+The network acquisition guard serializes stale lock reclamation and start/stop/apply. An abandoned guard fails closed until reboot; never remove it during an ambiguous OTA. The recovery reservation remains until reboot even if the caller dies, and the link/SoftAP watch checks it separately. The app header is checked on the PC, on the board before network teardown, and again before OTA BEGIN.
+
+The host-side test suite includes explicit-state model checking, fault injection and targeted mutation tests (see the safety review linked from PR #47). These are not a proof of the kernel/SDIO implementation, physical flash behavior, or the actual factory image compatibility. Do not start destructive tests before the candidate build and the preconditions above are verified.

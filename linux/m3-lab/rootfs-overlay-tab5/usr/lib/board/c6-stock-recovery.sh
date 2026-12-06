@@ -11,7 +11,14 @@ c6_stock_hash_file() {
 	_c6_h=$(sha256sum "$1") || return 1
 	[ "${_c6_h%% *}" = "$C6_STOCK_SHA" ] || return 1
 	_c6_n=$(wc -c < "$1") || return 1
-	[ "$_c6_n" -eq "$C6_STOCK_BYTES" ] 2>/dev/null
+	[ "$_c6_n" -eq "$C6_STOCK_BYTES" ] 2>/dev/null || return 1
+	# Reject non-app images before stopping the radio, even when the
+	# manifest contains a matching hash. Kernel repeats this check.
+	_c6_header=$(hexdump -n 36 -v -e '1/1 "%02x"' "$1") || return 1
+	case "$_c6_header" in
+		e9??????????????????????0d00????????????????????????????????????3254cdab) return 0 ;;
+		*) return 1 ;;
+	esac
 }
 
 c6_stock_bundle() {
@@ -40,7 +47,7 @@ c6_stock_bundle() {
 		[ "$C6_STOCK_BYTES" -le "$C6_STOCK_SLOT" ] ||
 		{ c6_stock_fail "invalid digest, length or slot size"; return 1; }
 	c6_stock_hash_file "$C6_STOCK_IMAGE" ||
-		{ c6_stock_fail "file size or SHA-256 mismatch"; return 1; }
+		{ c6_stock_fail "app header, size or SHA-256 mismatch"; return 1; }
 }
 
 c6_stock_status() {
@@ -50,7 +57,7 @@ c6_stock_status() {
 
 c6_stock_recovery() {
 	C6_STOCK_PARAM=/sys/module/esp32_sdio/parameters
-	C6_STOCK_DIR=/run/.c6-stock-restore
+	C6_STOCK_DIR=$C6_STOCK_LOCK
 	[ "$(id -u)" = 0 ] || { c6_stock_fail "root required"; return 1; }
 	[ -z "${SSH_CONNECTION:-}${SSH_TTY:-}${SSH_CLIENT:-}" ] &&
 		[ -t 0 ] && [ -t 1 ] ||
@@ -132,11 +139,25 @@ c6_stock_recovery() {
 		return 1
 	fi
 
+	c6_stock_poll 60 900
+}
+
+# Polling is deliberately separate from hardware setup: host tests inject
+# read/cancel/tick functions. Exit 0 means acknowledged END only.
+c6_stock_read_bytes() {
+	IFS= read -r _c6_done < "$C6_STOCK_PARAM/stock_ota_bytes"
+}
+
+c6_stock_cancel() {
+	echo cancel > "$C6_STOCK_PARAM/stock_ota_request" 2>/dev/null
+}
+
+c6_stock_poll() {
 	_c6_wait=0
 	_c6_last=
 	while c6_stock_status; do
 		_c6_done=
-		IFS= read -r _c6_done < "$C6_STOCK_PARAM/stock_ota_bytes" || _c6_done=unknown
+		c6_stock_read_bytes || _c6_done=unknown
 		_c6_now="$C6_STOCK_RESULT:$_c6_done"
 		if [ "$_c6_now" != "$_c6_last" ]; then
 			echo "OTA state=$C6_STOCK_RESULT bytes=$_c6_done/$C6_STOCK_BYTES"
@@ -151,15 +172,15 @@ c6_stock_recovery() {
 				echo "Wait for C6 restart, then restore P4 via USB-C and test Wi-Fi."
 				return 0 ;;
 			1)
-				if [ "$_c6_wait" -ge 60 ]; then
-					echo cancel > "$C6_STOCK_PARAM/stock_ota_request" 2>/dev/null &&
+				if [ "$_c6_wait" -ge "$1" ]; then
+					c6_stock_cancel &&
 						{ c6_stock_fail "no boot event; OTA cancelled"; return 1; }
 				fi ;;
 			2) ;;
 			-*) c6_stock_fail "OTA failed ($C6_STOCK_RESULT); inspect dmesg"; return 1 ;;
 			*) c6_stock_fail "unknown OTA state; inspect before any reset"; return 1 ;;
 		esac
-		[ "$_c6_wait" -lt 900 ] ||
+		[ "$_c6_wait" -lt "$2" ] ||
 			{ c6_stock_fail "OTA still unconfirmed; do NOT reset while state=2"; return 1; }
 		net_tick 1
 		_c6_wait=$((_c6_wait + 1))

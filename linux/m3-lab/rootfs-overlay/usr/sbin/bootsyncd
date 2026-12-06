@@ -269,6 +269,7 @@ netreq_check() {
 C6_OBS=${C6_OBS:-/proc/esp32_sdio_h2c_obs}
 C6_NET_CTL=${C6_NET_CTL:-/etc/init.d/S40network}
 C6_NET_LOCK=${C6_NET_LOCK:-/run/.netapply.lock}
+C6_STOCK_LOCK=${C6_STOCK_LOCK:-/run/.c6-stock-restore}
 C6_WATCH_TICKS=10
 C6_TICKS=0
 C6_MISS=0
@@ -283,6 +284,7 @@ c6_watch() {
 		return 0
 	fi
 	[ -e "$C6_OBS" ] || return 0
+	[ -d "$C6_STOCK_LOCK" ] && return 0
 	[ -d "$C6_NET_LOCK" ] && return 0
 	c6l=""
 	read -r c6l 2>/dev/null < "$C6_OBS" || c6l="unreadable"

@@ -822,6 +822,7 @@ apply_wpa_hup() {
 # recorded PID and steals the lock when that process is gone.  /run is
 # tmpfs, so a reboot clears both files.
 NET_LOCK=/run/.netapply.lock
+C6_STOCK_LOCK=/run/.c6-stock-restore
 NET_PENDING=/run/.netapply.pending
 
 # Finished applies are counted in NET_DONE, with builtins only.  "m5-config
@@ -838,24 +839,40 @@ net_done() {
 	echo $((_nd + 1)) > "$NET_DONE" 2>/dev/null || true
 }
 
-net_acquire() {
-	# A recovery attempt owns SDIO until the next P4 boot. Do not steal
-	# its lock even if the foreground console process has gone away.
-	[ ! -d /run/.c6-stock-restore ] || return 1
+# Serialize acquisition AND stale-owner reclamation. Without the short
+# guard two reclaimers can both see a dead owner and the second can
+# remove the first's new lock. An abandoned guard fails closed until
+# reboot; it must never be stolen while another acquisition could run.
+net_claim() {
 	if mkdir "$NET_LOCK" 2>/dev/null; then
-		echo $$ > "$NET_LOCK/pid"
-		return 0
-	fi
-	p=""
-	read -r p 2>/dev/null < "$NET_LOCK/pid" || true
-	if [ -n "$p" ] && ! kill -0 "$p" 2>/dev/null; then
+		if echo $$ > "$NET_LOCK/pid"; then return 0; fi
 		rm -rf "$NET_LOCK"
-		if mkdir "$NET_LOCK" 2>/dev/null; then
-			echo $$ > "$NET_LOCK/pid"
-			return 0
-		fi
 	fi
 	return 1
+}
+
+net_acquire() {
+	_net_guard="$NET_LOCK.guard"
+	mkdir "$_net_guard" 2>/dev/null || return 1
+	_net_claimed=1
+	if [ ! -d "$C6_STOCK_LOCK" ]; then
+		if net_claim; then
+			_net_claimed=0
+		else
+			p=""
+			read -r p 2>/dev/null < "$NET_LOCK/pid" || true
+			case "$p" in
+				''|0|0*|*[!0-9]*) ;;
+				*) if ! kill -0 "$p" 2>/dev/null; then
+					rm -rf "$NET_LOCK"
+					net_claim && _net_claimed=0
+				fi ;;
+			esac
+		fi
+	fi
+	# A failed guard cleanup is safe but prevents subsequent acquisitions.
+	rmdir "$_net_guard" 2>/dev/null || true
+	return "$_net_claimed"
 }
 
 # Run the actions for one batch of queued request tokens.  Unknown keys are
@@ -1021,7 +1038,7 @@ net_apply() {
 
 # Prevent link-watch, config apply and manual network restarts from
 # resetting the C6 while stock OTA is running or awaiting verification.
-if [ -d /run/.c6-stock-restore ]; then
+if [ -d "$C6_STOCK_LOCK" ]; then
 	echo "C6 recovery: SDIO reserved until P4 reboot; do not reset during OTA" >&2
 	exit 1
 fi
@@ -1033,12 +1050,16 @@ case "${1:-start}" in
 		c6_stock_recovery "$1" "$2"
 		exit $? ;;
 	start)
+		net_acquire || { echo "network busy" >&2; exit 1; }
+		trap 'rm -rf "$NET_LOCK"' EXIT
 		# This script replaces Buildroot's S40network, whose "ifup -a" was
 		# the only thing bringing up lo: without it 127.0.0.1 is missing
 		# and a bind or connect to localhost fails with EADDRNOTAVAIL.
 		ifconfig lo 127.0.0.1 netmask 255.0.0.0 up 2>/dev/null || true
 		start ;;
 	stop)
+		net_acquire || { echo "network busy" >&2; exit 1; }
+		trap 'rm -rf "$NET_LOCK"' EXIT
 		stop_udhcpd
 		stop_wpa
 		sig_if_running udhcpc TERM

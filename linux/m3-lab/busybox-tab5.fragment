@@ -6,3 +6,6 @@ CONFIG_HWCLOCK=y
 # Kernel messages go to the second virtual console instead of the panel's
 # shell: inittab runs `setlogcons 2` before rcS.
 CONFIG_SETLOGCONS=y
+
+# C6 recovery preflight checks the ESP-IDF app header before quiescing SDIO.
+CONFIG_HEXDUMP=y

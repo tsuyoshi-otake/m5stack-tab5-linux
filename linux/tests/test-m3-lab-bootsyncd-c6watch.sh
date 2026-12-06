@@ -26,6 +26,7 @@ log() { echo "$1" >> "$tmp/log"; }
 C6_OBS="$tmp/obs"
 C6_NET_CTL="$tmp/net-ctl"
 C6_NET_LOCK="$tmp/lock"
+C6_STOCK_LOCK="$tmp/stock"
 C6_STATUS="$tmp/status"
 reset() {
 	C6_WATCH_TICKS=10
@@ -35,7 +36,7 @@ reset() {
 	C6_TRIES=0
 	AP_MISS=0
 	AP_TRIES=0
-	rm -rf "$tmp/calls" "$tmp/log" "$tmp/lock" "$C6_OBS" "$C6_STATUS"
+	rm -rf "$tmp/calls" "$tmp/log" "$tmp/lock" "$C6_OBS" "$C6_STATUS" "$C6_STOCK_LOCK"
 }
 # status STATE: a status file in update-status's shape
 status() {
@@ -120,6 +121,17 @@ want_calls "no request while a reload holds the lock" 0
 rmdir "$tmp/lock"
 ticks 20
 want_calls "the watch goes on once the lock is gone" 1
+
+# Stock recovery reservation survives a lost network lock / helper death.
+reset
+echo "status=read_fail ret=-110" > "$C6_OBS"
+mkdir "$C6_STOCK_LOCK"
+ticks 300
+want_calls "stock recovery suppresses link reset even without network lock" 0
+echo "status=ok" > "$C6_OBS"
+status AP_FAILED
+ticks 300
+want_calls "stock recovery suppresses SoftAP restart too" 0
 
 # 7. Re-inits that do not help: three at the short interval, then one in
 # ten minutes, said once.
