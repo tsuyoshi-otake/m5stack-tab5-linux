@@ -1630,8 +1630,69 @@ _kb_press() {
 	esac
 }
 
+# --- physical keyboard (#48) -------------------------------------------
+# With a keyboard to type on, the key grid is only in the way: ttext
+# then leaves it out and keeps the field, the nav row and one button
+# that brings the keys back.
+#
+# _kbd_present: is there a keyboard right now?  Builtins only -- a few
+# sysfs reads, no exec (#40).  A keyboard is an input device whose key
+# bitmap has the whole q..p row: key codes 16-25, which are bits 16-25
+# of the bitmap's last word (the kernel prints it in hex, most
+# significant word first, without leading zeros).  The touch panel and
+# a power key have none of them.  A BLE keyboard is a device only while
+# it is connected (ble-kbd creates it per connection); the Tab5's own
+# keyboard driver keeps its device registered with no unit attached
+# and says which it is in the "present" attribute of the i2c device --
+# without that attribute (an older kernel) it counts as absent, so the
+# keys are never taken away from someone who has nothing to type on.
+INPUT_SYS="${M5CFG_INPUT_SYS:-/sys/class/input}"
+_kbd_present() {
+	for _kd in "$INPUT_SYS"/input*; do
+		_kc=""
+		read -r _kc 2>/dev/null < "$_kd/capabilities/key" || continue
+		case "${_kc##* }" in
+			*[37bfBF][fF][fF]????) ;;
+			*) continue ;;
+		esac
+		_kn=""
+		read -r _kn 2>/dev/null < "$_kd/name" || :
+		if [ "$_kn" = tab5-keyboard ] || [ -e "$_kd/device/present" ]; then
+			_kp=""
+			read -r _kp 2>/dev/null < "$_kd/device/present" || continue
+			[ "$_kp" = 1 ] || continue
+		fi
+		return 0
+	done
+	return 1
+}
+
+# _kb_nokeys: what ttext draws below the field line while the keys are
+# hidden (_kbh=1).  The button sits on rows KBH_TOP..KBH_TOP+2 of the
+# left half; ttext's tap test uses the same numbers.
+KBH_TOP=8
+_kb_nokeys() {
+	printf '\033[%s;1H\033[J' "$((KB_TOP + 1))"
+	_tblock "$KBH_TOP" 0 "[ on-screen keys ]"
+	_tblock "$NAVTOP" 0 "[ cancel ]"
+	_tblock "$NAVTOP" 40 "[ OK ]"
+	_msgrow=0
+	msg "  keyboard connected -- type, Enter or [OK] saves"
+}
+
+# _kb_draw: the part below the field line, keys or no keys.
+_kb_draw() {
+	if [ "$_kbh" = 1 ]; then _kb_nokeys; else _kb_keys; fi
+}
+
 # ttext TITLE [SECRET [MAX [INIT]]] (touch only): the on-screen
-# keyboard above.  MAX caps typing at that many chars when passed
+# keyboard above.  The key grid is left out while a physical keyboard
+# is there (_kbh=1): checked when the field opens, and again on the
+# events that can tell -- a tap with the keys hidden brings them back
+# if the keyboard has gone (so the field never ends up with nothing to
+# type on), a typed byte with the keys shown hides them if a keyboard
+# has come.  [ on-screen keys ] shows them for the rest of this field
+# whatever is connected (_kbm=1).  MAX caps typing at that many chars when passed
 # (the key's validator is still the final gate); INIT reopens the
 # field with a kept value after a rejected set -- secret included.
 # A tap lands in $EVF as "T <row> <col>" -- coordinates only; a K
@@ -1639,7 +1700,8 @@ _kb_press() {
 # file is truncated right after each read here.
 ttext() {
 	_sec=${2:-0}; _max=${3:-}; _buf=${4:-}
-	REPLY=""; _r=0; _kbl=0
+	REPLY=""; _r=0; _kbl=0; _kbh=0; _kbm=0
+	_kbd_present && _kbh=1
 	if [ "$_sec" = 1 ]; then
 		# Echo off BEFORE the first m5-key call: m5-key then saves
 		# and restores a termios that already has ECHO off, so a
@@ -1654,7 +1716,7 @@ ttext() {
 	scr_clear
 	say "== $1 =="
 	_kb_field
-	_kb_keys
+	_kb_draw
 	while :; do
 		_tget; _tg=$?
 		[ "$_tg" = 1 ] && { _r=1; break; }
@@ -1672,16 +1734,32 @@ ttext() {
 						{ _buf=${_buf%?}; _kb_field; } ;;
 					?) _kb_char "$_c" ;;
 				esac
+				# Somebody is typing: a keyboard that came
+				# after the field opened takes the keys away.
+				[ "$_kbh" = 0 ] && [ "$_kbm" = 0 ] && _kbd_present &&
+					{ _kbh=1; _kb_nokeys; }
 				continue ;;
 			*)	# drift safety: an unknown event repaints all
 				scr_clear; say "== $1 =="
-				_kb_field; _kb_keys
+				_kb_field; _kb_draw
 				continue ;;
 		esac
 		_tr=${_ev#T }; _tc=${_tr#* }; _tr=${_tr%% *}
 		if [ "$_tr" -ge "$NAVTOP" ]; then
 			[ "$_tc" -ge 40 ] && REPLY=$_buf
 			break
+		fi
+		if [ "$_kbh" = 1 ]; then
+			# The keys come back on their button, and on any
+			# tap once the keyboard is gone.
+			if [ "$_tr" -ge "$KBH_TOP" ] && [ "$_tr" -lt $((KBH_TOP + 3)) ] &&
+				[ "$_tc" -lt 40 ]; then
+				_kbm=1
+			elif _kbd_present; then
+				continue
+			fi
+			_kbh=0; _kb_keys
+			continue
 		fi
 		_kb_hit "$_tr" "$_tc" &&
 			_kb_press "$_kri" "$_kj" "$_ktop" "$_kcol" "$_kkw"

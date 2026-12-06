@@ -47,7 +47,8 @@ MCU does not answer it asks for VERSION once a second, and a unit
 that replies gets the full configure sequence before polling starts;
 eight consecutive I/O failures mean detached, in which case every
 held key is released (a gone keyboard reports no releases) and the
-one-a-second watch resumes.
+one-a-second watch resumes.  The i2c device's "present" attribute
+reads 1 or 0 accordingly, for userspace that needs to know.
 
 An MCU whose power dipped keeps answering I2C but restarts with its
 reset values.  KB_MODE cannot show that, because key mode is the
@@ -78,8 +79,8 @@ Signed-off-by: Devin <devin@cognition.ai>
 ---
  drivers/input/keyboard/Kconfig    |   8 +
  drivers/input/keyboard/Makefile   |   1 +
- drivers/input/keyboard/tab5-kbd.c | 716 +++++++++++++++++++++++++++++
- 3 files changed, 725 insertions(+)
+ drivers/input/keyboard/tab5-kbd.c | 739 +++++++++++++++++++++++++++++
+ 3 files changed, 748 insertions(+)
 
 diff --git a/drivers/input/keyboard/Kconfig b/drivers/input/keyboard/Kconfig
 --- a/drivers/input/keyboard/Kconfig
@@ -109,7 +110,7 @@ diff --git a/drivers/input/keyboard/tab5-kbd.c b/drivers/input/keyboard/tab5-kbd
 new file mode 100644
 --- /dev/null
 +++ b/drivers/input/keyboard/tab5-kbd.c
-@@ -0,0 +1,716 @@
+@@ -0,0 +1,739 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * M5Stack Tab5 Keyboard (A164) I2C driver.
@@ -807,6 +808,28 @@ new file mode 100644
 +	cancel_delayed_work_sync(&kbd->work);
 +}
 +
++/*
++ * present: 1 while a unit answers, 0 while the driver watches for one.
++ * The input device is registered either way, so its existence says
++ * nothing; a program that wants to know whether there is a keyboard to
++ * type on (m5-config hides its on-screen keys) reads this instead, at
++ * /sys/class/input/inputN/device/present.
++ */
++static ssize_t present_show(struct device *dev,
++			    struct device_attribute *attr, char *buf)
++{
++	struct tab5kbd *kbd = i2c_get_clientdata(to_i2c_client(dev));
++
++	return sysfs_emit(buf, "%d\n", READ_ONCE(kbd->present));
++}
++static DEVICE_ATTR_RO(present);
++
++static struct attribute *tab5kbd_attrs[] = {
++	&dev_attr_present.attr,
++	NULL
++};
++ATTRIBUTE_GROUPS(tab5kbd);
++
 +static const struct of_device_id tab5kbd_of_match[] = {
 +	{ .compatible = "m5stack,tab5-keyboard" },
 +	{ }
@@ -817,6 +840,7 @@ new file mode 100644
 +	.driver = {
 +		.name = "tab5-keyboard",
 +		.of_match_table = tab5kbd_of_match,
++		.dev_groups = tab5kbd_groups,
 +	},
 +	.probe = tab5kbd_probe,
 +	.remove = tab5kbd_remove,

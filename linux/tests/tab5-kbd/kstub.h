@@ -107,10 +107,33 @@ static inline void *i2c_get_clientdata(const struct i2c_client *c)
 {
 	return c->clientdata;
 }
+#define to_i2c_client(d)	container_of(d, struct i2c_client, dev)
+
+struct attribute {
+	const char *name;
+};
+struct attribute_group {
+	struct attribute **attrs;
+};
+struct device_attribute {
+	struct attribute attr;
+	ssize_t (*show)(struct device *dev, struct device_attribute *attr,
+			char *buf);
+};
+#define DEVICE_ATTR_RO(n) \
+	struct device_attribute dev_attr_##n = { { #n }, n##_show }
+#define ATTRIBUTE_GROUPS(n) \
+	static const struct attribute_group n##_group = { n##_attrs }; \
+	static const struct attribute_group *n##_groups[] = { &n##_group, NULL }
+#define READ_ONCE(x)		(x)
+int sysfs_emit(char *buf, const char *fmt, ...)
+	__attribute__((format(printf, 2, 3)));
+
 struct i2c_driver {
 	struct {
 		const char *name;
 		const struct of_device_id *of_match_table;
+		const struct attribute_group **dev_groups;
 	} driver;
 	int (*probe)(struct i2c_client *client);
 	void (*remove)(struct i2c_client *client);

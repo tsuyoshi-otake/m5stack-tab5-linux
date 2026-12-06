@@ -647,14 +647,54 @@ static void test_overlap(void)
 	expect_all_up();
 }
 
+int sysfs_emit(char *buf, const char *fmt, ...)
+{
+	va_list ap;
+	int n;
+
+	va_start(ap, fmt);
+	n = vsnprintf(buf, 4096, fmt, ap);
+	va_end(ap);
+	return n;
+}
+
+/* What a read of the driver's "present" attribute returns. */
+static const char *present_attr(void)
+{
+	static char page[4096];
+	struct attribute *a = stub_driver->driver.dev_groups[0]->attrs[0];
+	struct device_attribute *da =
+		container_of(a, struct device_attribute, attr);
+
+	if (strcmp(a->name, "present") ||
+	    stub_driver->driver.dev_groups[0]->attrs[1] ||
+	    stub_driver->driver.dev_groups[1])
+		fail("unexpected attribute list");
+	page[0] = '\0';
+	if (da->show(&client.dev, da, page) != (ssize_t)strlen(page))
+		fail("present: length does not match the text");
+	return page;
+}
+
+static void expect_present(const char *want)
+{
+	const char *got = present_attr();
+
+	if (strcmp(got, want))
+		fail("present reads \"%s\", wanted \"%s\"", got, want);
+}
+
 static void test_presence(void)
 {
 	boot("a keyboard attached after boot starts working", false, 20);
 	if (!strstr(log_text, "absent"))
 		fail("no absent message");
+	expect_present("0\n");
 	run_ms(3000);
+	expect_present("0\n");
 	mcu.attached = true;
 	run_ms(1100);
+	expect_present("1\n");
 	if (mcu.cfg != 0x01 || mcu.rgb_mode != 1 || mcu.kb_mode != 0)
 		fail("not configured after attach: cfg %02x rgb %u mode %u",
 		     mcu.cfg, mcu.rgb_mode, mcu.kb_mode);
@@ -672,6 +712,7 @@ static void test_presence(void)
 	expect_all_up();
 	if (!strstr(log_text, "detached"))
 		fail("no detached message");
+	expect_present("0\n");
 
 	scenario = "re-attached: configured again, upper case off";
 	mcu_reset();
@@ -681,6 +722,7 @@ static void test_presence(void)
 	expect_out("a");
 	if (mcu.cfg != 0x01 || mcu.rgb_mode != 1 || mcu.brightness != 20)
 		fail("not configured after re-attach");
+	expect_present("1\n");
 
 	scenario = "an MCU that restarted is configured again";
 	log_text[0] = '\0';
@@ -693,6 +735,7 @@ static void test_presence(void)
 		fail("not configured after an MCU restart");
 	if (!strstr(log_text, "restarted"))
 		fail("no restart message");
+	expect_present("1\n");
 	taps("b");
 	expect_out("b");
 }

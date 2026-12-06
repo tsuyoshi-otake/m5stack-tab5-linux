@@ -284,6 +284,9 @@ mv -f "$M5CFG_TSCRIPT.n" "$M5CFG_TSCRIPT" 2>/dev/null || :
 # the state a signal test needs to hit.  TERM/INT signal the caller
 # like m5-key-log does (the parent is mid-wait -> its trap fires).
 case "$ev" in
+	# '! CMD' runs CMD between two events (a keyboard that comes or
+	# goes while a field is open, #48) and delivers the next event.
+	'!'\ *)	eval "${ev#! }"; exec "$0" "$@" ;;
 	S\ *)	sleep "${ev#S }"; exit 1 ;;
 	INT)	kill -INT "$PPID" 2>/dev/null; sleep 1; exit 0 ;;
 	TERM)	kill -TERM "$PPID" 2>/dev/null; sleep 1; exit 0 ;;
@@ -299,8 +302,11 @@ esac
 printf '%s\n' "$ev"
 EOF
 chmod +x "$tmp/bin/m5-key"
+# No input devices unless a test makes some (#48): the host's own
+# keyboard must not decide whether the on-screen keys are drawn.
+mkdir -p "$tmp/input-none"
 export M5CFG_FORCE_TOUCH=1 M5CFG_M5_KEY="$tmp/bin/m5-key" \
-	M5CFG_TSCRIPT="$tmp/tscr/events"
+	M5CFG_TSCRIPT="$tmp/tscr/events" M5CFG_INPUT_SYS="$tmp/input-none"
 
 # A tap inside the "Wi-Fi" button (slot 0: rows 3-6, cols 0-39) opens
 # the Wi-Fi menu; nav-left is Back everywhere, and on the main menu it
@@ -372,6 +378,122 @@ out=$(M5CFG_TSCRIPT="$tmp/tscr/events" sh "$tool" menu </dev/null 2>&1)
 stop_saver
 imgfile config.txt | grep -q "hostname=host-9" &&
 	ok "K bytes type through the OSK too" || bad "ttext kbd: $out"
+
+# 16b. #48: with a physical keyboard the key grid is left out.
+# mkinput DIR N NAME KEYBITS [PRESENT]: one fake /sys/class/input entry;
+# PRESENT adds the Tab5 keyboard driver's device/present attribute.
+mkinput() {
+	mkdir -p "$1/input$2/capabilities" "$1/input$2/device"
+	echo "$3" > "$1/input$2/name"
+	echo "$4" > "$1/input$2/capabilities/key"
+	rm -f "$1/input$2/device/present"
+	[ -z "${5:-}" ] || echo "$5" > "$1/input$2/device/present"
+}
+# Key bitmaps as the kernel prints them: the touch panel (BTN_TOUCH), a
+# power key, a full keyboard on a 32-bit and on a 64-bit kernel.
+kb_touch="400 0 0 0 0 0 0 0 0 0 0"
+kb_power="100000 0 0 0"
+kb_full32="7 ff9f207a c14057ff febeffdf ffefffff ffffffff fffffffe"
+kb_full64="7ff9f207ac14057ff febeffdfffefffff fffffffffffffffe"
+sed -n '/^_kbd_present()/,/^}/p' "$tool" > "$tmp/kbdfn.sh"
+kbd_is() { # expected(0/1) name -- _kbd_present over $tmp/in
+	( . "$tmp/kbdfn.sh"; INPUT_SYS="$tmp/in"; _kbd_present ); _rc=$?
+	[ "$_rc" = "$1" ] && ok "_kbd_present: $2" ||
+		bad "_kbd_present: $2: rc=$_rc wanted $1"
+}
+rm -rf "$tmp/in"; mkdir -p "$tmp/in"
+kbd_is 1 "no input devices"
+mkinput "$tmp/in" 0 "touch" "$kb_touch"
+mkinput "$tmp/in" 1 "gpio-keys" "$kb_power"
+kbd_is 1 "touch panel and power key are not keyboards"
+mkinput "$tmp/in" 2 "tab5-keyboard" "$kb_full32" 0
+kbd_is 1 "Tab5 keyboard driver without a unit attached"
+mkinput "$tmp/in" 2 "tab5-keyboard" "$kb_full32" 1
+kbd_is 0 "Tab5 keyboard attached"
+mkinput "$tmp/in" 2 "tab5-keyboard" "$kb_full32"
+kbd_is 1 "Tab5 keyboard on a kernel without the present attribute"
+mkinput "$tmp/in" 2 "BLE Keyboard" "$kb_full32"
+kbd_is 0 "connected BLE keyboard (32-bit bitmap)"
+mkinput "$tmp/in" 2 "BLE Keyboard" "$kb_full64"
+kbd_is 0 "keyboard with a 64-bit bitmap"
+mkinput "$tmp/in" 2 "exact" "3ff0000"
+kbd_is 0 "q..p alone is a keyboard"
+mkinput "$tmp/in" 2 "partial" "3fe0000"
+kbd_is 1 "a device missing one of q..p is not"
+mkinput "$tmp/in" 2 "media keys" "3ff0000 0"
+kbd_is 1 "the q..p bits in another word do not count"
+[ "$(grep -c -E '\$\(|`' "$tmp/kbdfn.sh")" = 0 ] &&
+	ok "_kbd_present is builtin-only (no command substitution)" ||
+	bad "_kbd_present forks"
+
+# The hostname field (System, slot 0) with a keyboard connected: no key
+# grid, the field and the nav row stay, typing and Enter work.
+rm -rf "$tmp/in"; mkdir -p "$tmp/in"
+mkinput "$tmp/in" 0 "touch" "$kb_touch"
+mkinput "$tmp/in" 1 "tab5-keyboard" "$kb_full32" 1
+printf 'T 4 50\nT 4 10\nK k\nK b\nK -\nK 1\nK enter\nT 20 10\nT 20 10\n' \
+	> "$tmp/tscr/events"
+start_saver
+out=$(M5CFG_INPUT_SYS="$tmp/in" M5CFG_TSCRIPT="$tmp/tscr/events" \
+	sh "$tool" menu </dev/null 2>&1)
+stop_saver
+! echo "$out" | grep -q 'ABC' && echo "$out" | grep -q 'on-screen keys' &&
+	echo "$out" | grep -q 'keyboard connected' &&
+	echo "$out" | grep -q 'cancel' && echo "$out" | grep -q 'OK' &&
+	imgfile config.txt | grep -q "hostname=kb-1" &&
+	ok "keyboard connected: no key grid, typing saves" ||
+	bad "osk hidden: $out"
+# [OK] by tap saves too, and a tap where the keys would be types nothing.
+printf 'T 4 50\nT 4 10\nK k\nK b\nK -\nK 2\nT 3 6\nT 15 40\nT 20 50\nT 20 10\nT 20 10\n' \
+	> "$tmp/tscr/events"
+start_saver
+out=$(M5CFG_INPUT_SYS="$tmp/in" M5CFG_TSCRIPT="$tmp/tscr/events" \
+	sh "$tool" menu </dev/null 2>&1)
+stop_saver
+! echo "$out" | grep -q 'ABC' && imgfile config.txt | grep -q "hostname=kb-2$" &&
+	ok "hidden keys: taps in the key area type nothing, [OK] saves" ||
+	bad "osk hidden taps: $out"
+# The button brings the keys back for this field, and they then stay
+# although the keyboard is still there and is typed on.
+printf 'T 4 50\nT 4 10\nT 9 10\nT 6 6\nK b\nK -\nK 3\nK enter\nT 20 10\nT 20 10\n' \
+	> "$tmp/tscr/events"
+start_saver
+out=$(M5CFG_INPUT_SYS="$tmp/in" M5CFG_TSCRIPT="$tmp/tscr/events" \
+	sh "$tool" menu </dev/null 2>&1)
+stop_saver
+echo "$out" | grep -q 'ABC' && imgfile config.txt | grep -q "hostname=ab-3$" &&
+	[ "$(echo "$out" | grep -o 'on-screen keys' | wc -l)" = 1 ] &&
+	ok "[ on-screen keys ] shows the grid and it stays" ||
+	bad "osk show button: $out"
+# The keyboard is taken off while the field is open: the next tap,
+# wherever it lands, brings the keys back and is not typed.
+printf 'T 4 50\nT 4 10\nK x\n! echo 0 > "%s"\nT 6 6\nT 6 6\nT 20 50\nT 20 10\nT 20 10\n' \
+	"$tmp/in/input1/device/present" > "$tmp/tscr/events"
+out=$(M5CFG_INPUT_SYS="$tmp/in" M5CFG_TSCRIPT="$tmp/tscr/events" \
+	sh "$tool" menu </dev/null 2>&1)
+echo "$out" | grep -q 'ABC' && echo "$out" | grep -q '> xa_' &&
+	! echo "$out" | grep -q '> xaa_' &&
+	ok "keyboard removed mid-field: a tap brings the keys back" ||
+	bad "osk after detach: $out"
+# The other way round: opened without a keyboard (keys shown), one is
+# attached and typed on -- the grid goes away.
+printf 'T 4 50\nT 4 10\nT 6 6\n! echo 1 > "%s"\nK b\nK enter\nT 20 10\nT 20 10\n' \
+	"$tmp/in/input1/device/present" > "$tmp/tscr/events"
+out=$(M5CFG_INPUT_SYS="$tmp/in" M5CFG_TSCRIPT="$tmp/tscr/events" \
+	sh "$tool" menu </dev/null 2>&1)
+echo "$out" | grep -q 'ABC' && echo "$out" | grep -q '> ab_' &&
+	echo "$out" | grep -q 'keyboard connected' &&
+	ok "keyboard attached mid-field: typing hides the keys" ||
+	bad "osk after attach: $out"
+# A secret field hides the keys the same way and still shows no text.
+printf 'T 4 50\nT 4 50\nK n\nK e\nK w\nK s\nK e\nK c\nK r\nK e\nK t\nK 7\nK 7\nK enter\nT 20 10\nT 20 10\nT 20 10\n' \
+	> "$tmp/tscr/events"
+out=$(M5CFG_STTY=true M5CFG_INPUT_SYS="$tmp/in" M5CFG_TSCRIPT="$tmp/tscr/events" \
+	sh "$tool" menu </dev/null 2>&1)
+! echo "$out" | grep -q 'ABC' && echo "$out" | grep -q 'on-screen keys' &&
+	! echo "$out" | grep -q 'newsecret77' &&
+	ok "secret field: keys hidden, text never drawn" ||
+	bad "osk hidden secret: $(echo "$out" | grep -c newsecret77)"
 # a chooser block picks the value by tap: Wi-Fi item 5 (PMF) is slot 4
 # (rows 11-14, col 0-39); inside tpick "0 1" value "1" is slot 1.
 printf 'T 4 10\nT 12 10\nT 4 50\nT 20 10\nT 20 10\n' > "$tmp/tscr/events"
