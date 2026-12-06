@@ -128,7 +128,7 @@ c6_stock_bundle "$2"
         cases = [
             ("valid", data, None, None, None, "", True),
             ("hash", data, "0"*64, None, None, "", False),
-            ("bytes", data, None, len(data)+1, None, "", False),
+            ("bytes", data, None, len(data)+1, len(data)+1, "", False),
             ("capacity", data, None, None, len(data)-1, "", False),
             ("chip", image(b"abc", chip=5), None, None, None, "", False),
             ("merged", b"\0"*64 + data, None, None, None, "", False),
