@@ -11,6 +11,7 @@ this series.
 | --- | --- |
 | `0001-hush-set-e-fixes.patch` | Under `set -e` a script went on after a failure once part of an `a && b \|\| c` list had been skipped, and stopped when a `while` or `until` loop ended or after `! cmd` (#41). |
 | `0002-hush-nommu-subshell-options.patch` | A `( … )` or `$(…)` subshell, `{ … } &` and the functions and compound commands of a pipeline ran without `set -e`, `set -x` and `set -o pipefail` (#41). |
+| `0003-hush-keep-compound-stdin-redirect.patch` | Typed at a console or SSH prompt, `while read …; done <FILE` and `{ read a; read b; } <FILE` read only FILE's first line; every later `read` read the terminal (GitHub issue #54). |
 
 ## 0001: "set -e" in hush
 
@@ -119,3 +120,52 @@ off (an `if` condition or `cmd || true`). None uses `set -x` or `pipefail`.
   followed by `&&` or `||`, and the subshell inherits that. dash and bash
   apply `set -e` there. No script on these images runs such a command
   under `set -e`.
+
+## 0003: stdin redirects of compound commands
+
+When hush reads its commands from stdin (an interactive shell on the
+serial console, the panel or an SSH login, or `sh <script`), a redirect of
+fd 0 does not save that input in the redirect's "squirrel": it moves it
+(`G.HFILE_stdin`) to a free fd, and `restore_redirects()` moves it back to
+fd 0. Every `restore_redirects()` did that, also the one that each builtin
+and NOFORK applet runs when it ends. So inside a loop or a group whose fd 0
+is redirected, the first `read` got the first line of the file and its own
+restore put the terminal back on fd 0 under the still running loop:
+
+```sh
+while read -r l; do echo "got $l"; done <FILE   # "got 1", then it waits
+{ read a; read b; } <FILE                       # b is read from the tty
+```
+
+On the board this showed up as a loop over `/sys/kernel/board/nommu_pool`
+that printed one line and then seemed to hang. BusyBox 1.38.0 has the same
+code.
+
+The patch marks the move in the squirrel of the redirect that made it
+(`moved_to` -2), counts such redirects in effect, and moves stdin back only
+from the restore of that redirect, or from any restore once none is in
+effect. `exec <FILE` keeps no squirrel, so it behaves as before: the next
+command puts the terminal back on fd 0.
+
+Checked on x86 builds of the board's BusyBox configuration with
+`CONFIG_NOMMU=y`, with 0001 and 0002, running hush interactively in a pty:
+
+* A `while` loop, a `{ … }` group, a function call with `<FILE`, a group
+  with a second redirect of its own inside, and a loop body with a NOFORK
+  applet read the whole file with the patch and only its first line
+  without it.
+* `read r <FILE; read r` (the case the move-back is there for), a loop
+  piped into `cat` and `exec <FILE` behave the same with and without the
+  patch, and in every case the shell reads its next command from the
+  terminal afterwards.
+* BusyBox's `shell/hush_test` fails the same tests with and without the
+  patch, apart from `hush-signals/signal_read1`, which fails at random in
+  both.
+
+### Effect on the image's scripts
+
+None. Init scripts, `m5-config` and the other tools run from files or with
+`sh -c`, where hush has no `G.HFILE_stdin`; no script on these images is fed
+to `sh` on its stdin. Login shells read `/etc/profile`, with its
+`while … done </proc/self/status` loop, before they open stdin for
+commands, so that loop was not affected either.

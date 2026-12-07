@@ -253,6 +253,14 @@ def main() -> None:
     assert "+\t\tG.errexit_depth = sv_errexit_depth;\n" in hush_patch
     assert "+\t\t    rword == RES_WHILE || rword == RES_UNTIL ||\n" in hush_patch
     assert "+\t\t    IF_HAS_KEYWORDS(pi->pi_inverted ||)\n" in hush_patch
+    # GitHub issue #54: in an interactive hush, "while ...; done <FILE"
+    # read the terminal after FILE's first line; 0003 lets only the
+    # redirect that moved the shell's stdin off fd 0 move it back.
+    redir_patch = read(
+        "linux/m2/busybox-patches/0003-hush-keep-compound-stdin-redirect.patch"
+    )
+    assert "+\t\t\t*sqp = append_squirrel(*sqp, i, STDIN_FILENO, -2);\n" in redir_patch
+    assert "+\t && (moved_stdin || G.HFILE_stdin_moves == 0)\n" in redir_patch
     assert '"${script_dir}/m2/busybox-patches/"*.patch' in build
     assert '"${global_patch_stage}/busybox/"' in build
     assert not re.search(r"^\s*set -[a-z]*e", network, re.M)
