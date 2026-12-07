@@ -2903,6 +2903,28 @@ _bare=$(grep -n '[^u_]sleep [0-9]' "$tool" | grep -v '_nap [0-9]* || sleep ' |
 	grep -v '^[0-9]*:[[:space:]]*#')
 [ -z "$_bare" ] && ok "every sleep in m5-config is a fallback behind _nap" ||
 	bad "sleep exec without _nap: $_bare"
+# The helpers share the script's globals: a busy retry (_tget rc 2 ->
+# _spin -> _nap) inside tpick must leave its page count alone.  Nine
+# values at 8 a page: busy, [more >], then slot 0 of page 2 is the 9th.
+sed -n '/^tpick()/,/^}/p' "$tool" > "$tmp/w50/tpick.sh"
+out=$( . "$tmp/w50/fn.sh"; . "$tmp/w50/tpick.sh"
+	USLEEP=false M5CFG_SPIN=3 _TOUCH=1 TPP=8 ITOP=3 NAVTOP=19 MSGTOP=18 COLW=40
+	scr_clear() { :; }; say() { :; }; _tblock() { :; }; _busy() { :; }
+	_w50ev=0
+	_tget() {
+		_w50ev=$((_w50ev + 1))
+		case $_w50ev in
+			1) return 2 ;;
+			2) _ev="T 19 65" ;;
+			3) _ev="T 3 10" ;;
+			*) return 1 ;;
+		esac
+		return 0
+	}
+	tpick pick "v1 v2 v3 v4 v5 v6 v7 v8 v9"; echo "rc=$? REPLY=$REPLY")
+[ "$out" = "rc=0 REPLY=v9" ] &&
+	ok "a busy retry inside tpick keeps its pages (_nap has its own counter)" ||
+	bad "tpick after a busy retry: $out"
 
 if [ "$fails" -gt 0 ]; then
 	echo "FAILED: $fails checks"

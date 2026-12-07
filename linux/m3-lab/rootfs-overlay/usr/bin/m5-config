@@ -1091,12 +1091,13 @@ _busy() { msg "  busy (low memory), tap again"; }
 # hence the 0.2 s slices: a ^C or a TERM is seen within one.  Returns
 # 1 at once when usleep fails -- a host without it, or a build where
 # it is a real exec and that exec was refused -- and the caller falls
-# back to its builtin wait.
+# back to its builtin wait.  Its counter is _nq, a name no caller
+# uses: tpick() keeps its page count in _np across a _spin.
 _nap() {
-	_np=0
-	while [ "$_np" -lt "$1" ]; do
+	_nq=0
+	while [ "$_nq" -lt "$1" ]; do
 		"$USLEEP" 200000 2>/dev/null || return 1
-		_np=$((_np + 1))
+		_nq=$((_nq + 1))
 	done
 }
 
