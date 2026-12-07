@@ -148,10 +148,15 @@ CONFIG_NTPD=y
 # CONFIG_MIM is not set
 
 # #23: on NOMMU every external command is a vfork+exec that re-copies the
-# whole 450 KB bFLT image.  Run NOFORK applets (sleep, echo, test, ...) inside
-# the shell itself so periodic loops stop allocating a fresh image per tick.
+# whole 450 KB bFLT image.  Run NOFORK applets inside the shell itself so
+# periodic loops stop allocating a fresh image per tick.  In 1.37 these are
+# usleep, true/false, kill/killall, mkdir/rmdir, touch, printf, test and a
+# few more (APPLET_NOFORK in the sources); sleep is NOT one -- every sleep
+# is a vfork+exec.  m5-config waits with usleep for that reason (_nap,
+# #50), so keep usleep in the image.
 CONFIG_FEATURE_SH_NOFORK=y
 CONFIG_FEATURE_PREFER_APPLETS=y
+CONFIG_USLEEP=y
 
 # #24: S05 hashes the per-device m5 password from credentials.txt at boot.
 CONFIG_CRYPTPW=y

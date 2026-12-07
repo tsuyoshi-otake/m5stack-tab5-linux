@@ -76,7 +76,10 @@ export M5CFG_ETC_BOARD="$tmp/etc-board" M5CFG_BOOT_MNT="$tmp/mnt"
 export M5CFG_HOME_M5="$tmp/home-m5" M5CFG_HOME_ROOT="$tmp/home-root"
 export RUN_SYSTEM_CLASS_UDC_ROOT="$tmp/udc" M5CFG_SAVE_WAIT=3 M5CFG_ASSUME_ROOT=1
 # The denied-exec retry delay is real on board but only slows the host.
-export M5CFG_SPIN=50
+# usleep is the shell-internal wait on the board (#50); a host shell has
+# no such NOFORK applet, so every wait takes the builtin counting loop
+# that M5CFG_SPIN keeps short.  Section 40 tests the usleep path.
+export M5CFG_SPIN=50 M5CFG_USLEEP=false
 # The wait for the live apply has its own tests at the end; everywhere
 # else there is no S40network whose count could move.
 export M5CFG_APPLY_WAIT=0
@@ -1918,12 +1921,17 @@ n=\$((n + 1)); echo "\$n" > "$tmp/sttyn"
 exit 0
 EOF
 chmod +x "$tmp/bin/stty-deny"
+# The busybox stty fallback is refused too: a host busybox would answer
+# "not a tty" (rc 1), which is final and ends the retries (#50).
+mkdir -p "$tmp/denybb"
+printf '#!/bin/sh\nexit 127\n' > "$tmp/denybb/busybox"
+chmod +x "$tmp/denybb/busybox"
 rm -f "$tmp/sttyn" "$tmp/sttylog"
 printf 'T 4 10\nT 8 10\nT 6 6\nT 20 60\nT 20 10\nT 20 10\nT 20 10\n' \
 	> "$tmp/tscr/events"
 start_saver
-out=$(M5CFG_STTY="$tmp/bin/stty-deny" M5CFG_TSCRIPT="$tmp/tscr/events" \
-	sh "$tool" menu </dev/null 2>&1)
+out=$(PATH="$tmp/denybb:$PATH" M5CFG_STTY="$tmp/bin/stty-deny" \
+	M5CFG_TSCRIPT="$tmp/tscr/events" sh "$tool" menu </dev/null 2>&1)
 stop_saver
 [ "$(grep -c 'stty echo' "$tmp/sttylog" 2>/dev/null)" -ge 3 ] &&
 	ok "stty echo retried through denied execs" ||
@@ -2814,6 +2822,87 @@ awk '/^	autorun_apply$/ { a = NR }
 	grep -q '^NET_DONE=/run/.netapply.done$' "$s40" &&
 	ok "bootsyncd and S40network keep the same count, bootsyncd last in the import" ||
 	bad "apply_done is not the last step of the import, or the count files differ"
+
+# 40. #50: the waits run inside the shell.  usleep is a NOFORK applet in
+# the image's BusyBox, so hush runs it without a vfork or an exec; the
+# builtin counting loop is only the fallback.  The helpers are taken
+# out of the tool and run against a usleep stub that logs its argument.
+mkdir -p "$tmp/w50/bb"
+sed -n '/^_nap()/,/^}/p; /^_spin()/,/^}/p; /^_flash()/,/^}/p
+	/^_denied()/p; /^_stty_retry()/,/^}/p; /^_echo_off()/p; /^_echo_on()/p' \
+	"$tool" > "$tmp/w50/fn.sh"
+printf '#!/bin/sh\necho "$1" >> "%s"\n' "$tmp/w50/us.log" > "$tmp/w50/usleep"
+printf '#!/bin/sh\necho "stty $*" >> "%s"\nexit ${W50_STTY_RC:-0}\n' \
+	"$tmp/w50/stty.log" > "$tmp/w50/stty"
+printf '#!/bin/sh\necho "busybox $*" >> "%s"\nexit ${W50_BB_RC:-0}\n' \
+	"$tmp/w50/stty.log" > "$tmp/w50/bb/busybox"
+chmod +x "$tmp/w50/usleep" "$tmp/w50/stty" "$tmp/w50/bb/busybox"
+w50() { # FUNCTION: run in a subshell against the stubs, rc kept
+	rm -f "$tmp/w50/us.log" "$tmp/w50/stty.log"
+	( . "$tmp/w50/fn.sh"; USLEEP="$tmp/w50/usleep" STTY="$tmp/w50/stty"
+	  PATH="$tmp/w50/bb:$PATH"; "$@" ) > "$tmp/w50/out" 2>&1
+}
+w50n() { # FILE: its line count, 0 when it is not there
+	if [ -f "$tmp/w50/$1" ]; then wc -l < "$tmp/w50/$1" | tr -d ' '; else echo 0; fi
+}
+M5CFG_SPIN=LOOP-RAN w50 _spin
+[ "$(w50n us.log)" = 25 ] && [ "$(sort -u "$tmp/w50/us.log")" = 200000 ] &&
+	! grep -q LOOP-RAN "$tmp/w50/out" &&
+	ok "_spin is 25 x usleep 200000 (5 s in 0.2 s slices), no counting loop" ||
+	bad "_spin: $(w50n us.log) usleeps; $(head -2 "$tmp/w50/out")"
+M5CFG_FLASH_SPIN=LOOP-RAN w50 _flash
+[ "$(w50n us.log)" = 1 ] && [ "$(cat "$tmp/w50/us.log")" = 200000 ] &&
+	! grep -q LOOP-RAN "$tmp/w50/out" &&
+	ok "_flash is one usleep 200000" || bad "_flash: $(w50n us.log) usleeps"
+( . "$tmp/w50/fn.sh"; USLEEP=false M5CFG_SPIN=LOOP-RAN; _spin ) \
+	> "$tmp/w50/out" 2>&1
+grep -q LOOP-RAN "$tmp/w50/out" &&
+	ok "_spin falls back to the counting loop when usleep fails" ||
+	bad "_spin fallback: $(head -2 "$tmp/w50/out")"
+( . "$tmp/w50/fn.sh"; USLEEP=false M5CFG_SPIN=3; _spin ) &&
+	ok "the fallback loop returns" || bad "the fallback loop failed"
+# stty: "not a tty" (rc 1) is final -- one try each, no wait.
+W50_STTY_RC=1 W50_BB_RC=1 w50 _echo_on; _rc=$?
+[ "$_rc" = 1 ] && [ "$(w50n stty.log)" = 2 ] && [ "$(w50n us.log)" = 0 ] &&
+	ok "_echo_on: not a tty -> no retry, no wait" ||
+	bad "_echo_on rc 1: rc=$_rc, $(w50n stty.log) calls, $(w50n us.log) usleeps"
+# Refused by the kernel (stty 139, busybox 127): five tries, four _spins.
+W50_STTY_RC=139 W50_BB_RC=127 w50 _echo_off; _rc=$?
+[ "$_rc" = 1 ] && [ "$(grep -c '^stty -echo$' "$tmp/w50/stty.log")" = 5 ] &&
+	[ "$(w50n us.log)" = 100 ] &&
+	ok "_echo_off: refused execs -> 5 tries paced by _spin" ||
+	bad "_echo_off refused: rc=$_rc, $(w50n stty.log) calls, $(w50n us.log) usleeps"
+# stty refused, but busybox stty answers "not a tty": final.
+W50_STTY_RC=126 W50_BB_RC=1 w50 _echo_on; _rc=$?
+[ "$_rc" = 1 ] && [ "$(w50n stty.log)" = 2 ] && [ "$(w50n us.log)" = 0 ] &&
+	ok "_echo_on: a real answer from the fallback ends the retries" ||
+	bad "_echo_on mixed: rc=$_rc, $(w50n stty.log) calls"
+W50_STTY_RC=0 w50 _echo_off; _rc=$?
+[ "$_rc" = 0 ] && [ "$(w50n stty.log)" = 1 ] &&
+	ok "_echo_off: success at the first try" || bad "_echo_off ok: rc=$_rc"
+# A whole session without a tty ends without a single _spin: M5CFG_SPIN
+# as a word would show one.  The stty stub answers like stty does with
+# stdin on /dev/null (the $tmp/bin/stty on PATH here always succeeds).
+printf '#!/bin/sh\necho "stty: standard input: Not a tty" >&2\nexit 1\n' \
+	> "$tmp/w50/stty-notty"
+chmod +x "$tmp/w50/stty-notty"
+printf 'T 20 10\nT 20 10\nT 20 10\n' > "$tmp/tscr/events"
+out=$(M5CFG_SPIN=SPIN-AT-EXIT M5CFG_STTY="$tmp/w50/stty-notty" \
+	M5CFG_TSCRIPT="$tmp/tscr/events" sh "$tool" menu </dev/null 2>&1)
+! echo "$out" | grep -q SPIN-AT-EXIT &&
+	ok "a session without a tty ends without the stty retries" ||
+	bad "no-tty exit spins: $(echo "$out" | grep SPIN-AT-EXIT | head -2)"
+# The image keeps usleep and runs it in the shell.
+frag="$repo_root/linux/m3-lab/busybox.fragment"
+grep -qx 'CONFIG_USLEEP=y' "$frag" && grep -qx 'CONFIG_FEATURE_SH_NOFORK=y' "$frag" &&
+	grep -qx 'CONFIG_FEATURE_PREFER_APPLETS=y' "$frag" &&
+	ok "busybox.fragment pins usleep and the NOFORK shell" ||
+	bad "busybox.fragment lost CONFIG_USLEEP or the NOFORK settings"
+# No bare sleep exec is left: every sleep is the fallback of a _nap.
+_bare=$(grep -n '[^u_]sleep [0-9]' "$tool" | grep -v '_nap [0-9]* || sleep ' |
+	grep -v '^[0-9]*:[[:space:]]*#')
+[ -z "$_bare" ] && ok "every sleep in m5-config is a fallback behind _nap" ||
+	bad "sleep exec without _nap: $_bare"
 
 if [ "$fails" -gt 0 ]; then
 	echo "FAILED: $fails checks"

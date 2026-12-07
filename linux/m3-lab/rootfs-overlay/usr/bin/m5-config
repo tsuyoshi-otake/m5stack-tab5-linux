@@ -512,7 +512,8 @@ _uptime() {
 # whatever the caller runs next ("Segmentation fault" on the console).
 # The count in APPLY_DONE moves when that work is over -- S40network moves
 # it at the end of an apply, bootsyncd when there was nothing to apply.
-# Builtins only: a sleep here would be one more program in the way.
+# Builtins only: a sleep here would be one more program in the way
+# (usleep is not one -- see _nap).
 #
 # The menu does not wait: it stays up and starts nothing by itself.
 _apply_wait() {
@@ -524,10 +525,15 @@ _apply_wait() {
 		_apply_count
 		if [ "$AC" != "$_ac0" ]; then
 			# The one that counted is on its way out; let it go.
-			_sp=0
-			while [ "$_sp" -lt 600 ]; do _sp=$((_sp + 1)); done
+			_nap 1 || {
+				_sp=0
+				while [ "$_sp" -lt 600 ]; do _sp=$((_sp + 1)); done
+			}
 			return 0
 		fi
+		# Poll five times a second, not as fast as the shell can
+		# loop: S40network is busy applying on the same CPU (#50).
+		_nap 1 || :
 		_uptime
 		[ -n "$UP" ] && [ $((UP - _aw0)) -lt "$APPLY_WAIT" ] || break
 	done
@@ -654,8 +660,9 @@ _drive_save() {
 	[ "$_TOUCH" = 1 ] && { _tmsg; printf 'saving ...\r'; }
 	i=0
 	while [ "$i" -lt "$SAVE_WAIT" ]; do
-		# A denied sleep must not turn the wait into a hot loop.
-		sleep 1 2>/dev/null || _spin
+		# One second in the shell (#50); a denied sleep must not
+		# turn the wait into a hot loop.
+		_nap 5 || sleep 1 2>/dev/null || _spin
 		_saved=""
 		[ -f "$FLASH_HASH_FILE" ] && read -r _saved < "$FLASH_HASH_FILE"
 		if [ "$_saved" = "$new" ]; then
@@ -909,6 +916,7 @@ MSGTOP=18
 _trow=0 _iord=0 _tpage=0 _tkeep="" _navlabel=back _islots="" _msgrow=0 _saycol=""
 M5KEY="${M5CFG_M5_KEY:-/usr/bin/m5-key}"
 STTY="${M5CFG_STTY:-stty}"
+USLEEP="${M5CFG_USLEEP:-usleep}"
 BLEKBD="${M5CFG_BLE_KBD:-/usr/bin/ble-kbd}"
 BLEKBD_INITD="${M5CFG_BLE_INITD:-/etc/init.d/S95blekbd}"
 PROCDIR="${M5CFG_PROC:-/proc}"
@@ -1075,42 +1083,67 @@ touch_ok() {
 # the message strip -- the screen and any typed text stay put (#42).
 _busy() { msg "  busy (low memory), tap again"; }
 
-# _spin: a pure-builtin delay that paces exec retries.  hush has no
-# builtin sleep and usleep is one more flat-exec -- the very allocation
-# a low-memory panel cannot spare.  One pass of the loop takes about
-# 90 us on the ESP32-P4, so the default is about 5 s.
+# _nap N: wait N times 0.2 s without starting a program.  usleep is a
+# NOFORK applet in this BusyBox (busybox.fragment pins CONFIG_USLEEP
+# and CONFIG_FEATURE_SH_NOFORK), so hush runs it inside the shell: no
+# vfork, no 480 KB exec for the kernel to refuse, and no CPU while it
+# waits (#50).  hush holds signals back while a NOFORK applet runs,
+# hence the 0.2 s slices: a ^C or a TERM is seen within one.  Returns
+# 1 at once when usleep fails -- a host without it, or a build where
+# it is a real exec and that exec was refused -- and the caller falls
+# back to its builtin wait.
+_nap() {
+	_np=0
+	while [ "$_np" -lt "$1" ]; do
+		"$USLEEP" 200000 2>/dev/null || return 1
+		_np=$((_np + 1))
+	done
+}
+
+# _spin: the about 5 s that paces exec retries.  The counting loop is
+# the fallback for a usleep that does not run: one pass takes about
+# 90 us on the ESP32-P4, so 60000 passes are about 5 s, with a CPU
+# core busy all the while.
 _spin() {
+	_nap "${M5CFG_SPIN_NAPS:-25}" && return 0
 	_sp=0
 	while [ "$_sp" -lt "${M5CFG_SPIN:-60000}" ]; do _sp=$((_sp + 1)); done
 }
 
 # _flash: the moment a tapped button or key shows its tapped colour
-# before the screen moves on -- the 0.2 s of the usleep it replaced.
-# It used _spin until 2026-11-22, which made every tap and every
-# on-screen key wait more than 5 s.
+# before the screen moves on, 0.2 s.  It used _spin until 2026-11-22,
+# which made every tap and every on-screen key wait more than 5 s.
 _flash() {
+	_nap 1 && return 0
 	_sp=0
 	while [ "$_sp" -lt "${M5CFG_FLASH_SPIN:-2200}" ]; do _sp=$((_sp + 1)); done
 }
 
+# _denied RC: was RC a refused exec (126/127, or a signal such as the
+# SIGSEGV of an exec refused past the point of no return)?  Only those
+# are worth a retry (#42).
+_denied() { [ "$1" -eq 126 ] || [ "$1" -ge 127 ]; }
+
 # _echo_off/_echo_on: termios flips with a few retries -- a transient
 # exec denial must not leave a secret field echoed or the tty raw.
-_echo_off() {
+# A real stty answer such as "standard input is not a tty" (rc 1) is
+# final: retrying it only added 5 x _spin, about 25 s, to every
+# session started without a tty (#50).
+_stty_retry() {
 	_ei=0
-	while [ "$_ei" -lt 5 ]; do
-		"$STTY" -echo 2>/dev/null && return 0
-		busybox stty -echo 2>/dev/null && return 0
-		_ei=$((_ei + 1)); _spin
+	while :; do
+		"$STTY" "$1" 2>/dev/null && return 0
+		_r1=$?
+		busybox stty "$1" 2>/dev/null && return 0
+		_r2=$?
+		_denied "$_r1" && _denied "$_r2" || return 1
+		_ei=$((_ei + 1))
+		[ "$_ei" -lt 5 ] || return 1
+		_spin
 	done
 }
-_echo_on() {
-	_ei=0
-	while [ "$_ei" -lt 5 ]; do
-		"$STTY" echo 2>/dev/null && return 0
-		busybox stty echo 2>/dev/null && return 0
-		_ei=$((_ei + 1)); _spin
-	done
-}
+_echo_off() { _stty_retry -echo; }
+_echo_on() { _stty_retry echo; }
 
 # _tget: one m5-key event into _ev through the event file.  A direct
 # redirect plus the read builtin keeps the input wait at exactly two
