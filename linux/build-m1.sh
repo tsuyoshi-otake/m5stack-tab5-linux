@@ -531,6 +531,12 @@ if $network_profile; then
 	mkdir -p -- "${global_patch_stage}/busybox"
 	cp -- "${script_dir}/m2/busybox-patches/"*.patch \
 		"${global_patch_stage}/busybox/"
+	# uClibc-ng time64 struct rusage fix (GitHub issue #51): wait4() and
+	# getrusage() returned shifted fields on riscv32.  The C library is
+	# part of the Buildroot toolchain, so this rebuilds the toolchain.
+	mkdir -p -- "${global_patch_stage}/uclibc"
+	cp -- "${script_dir}/m2/uclibc-patches/"*.patch \
+		"${global_patch_stage}/uclibc/"
 	# Dropbear fixes for every SSH image (m3, m3-lab).  Numbered after the
 	# m3-lab ledger series so both stack in one directory.
 	if $ssh_profile; then
