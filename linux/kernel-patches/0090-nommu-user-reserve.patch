@@ -17,6 +17,13 @@ stays in the session's parent chain for its lifetime).  System tasks
 -- wpa_supplicant, udhcpc/udhcpd, inetd itself, * helpers,
 the boot sync scripts -- sit outside both trees and stay unmarked.
 
+The Tab5 panel console (tty1, the shell on the panel and the m5-config
+started from it) is in neither tree either and stays system class on
+purpose (GitHub issue #49): it is the local console and the settings
+menu's own screen.  Marked, the menu's helper execs would be refused at
+the same pressure as from ttyGS1, where on 2026-12-07 m5-config could
+not even open a field.
+
 /sys/kernel/board gains user_reserve_contig and user_reserve_total
 (read/write, decimal bytes; defaults 1200 KiB and 2 MiB; writing 0/0
 disables the gate) plus read-only counters user_denied (alloc refused

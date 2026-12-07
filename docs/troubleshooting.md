@@ -84,6 +84,55 @@ README's keyboard section), on the serial console and in `dmesg`. As root, `cat 
 shows syslog (Dropbear logins, DHCP), capped at 64 KB, and `sysinfo` a
 status summary.
 
+**A command ends with `Segmentation fault` (serial console or SSH).** It
+usually did not crash: the kernel refused it memory. There is no MMU, so
+every program a shell starts -- even `cat` -- first needs its own copy of
+the program image, about 480 KB for BusyBox. Commands started from the
+serial console or an SSH login are "user" tasks: the kernel gives them a
+block only if afterwards at least 2 MiB stay free in total and one free
+block of 1200 KiB remains, the reserve for Wi-Fi, DHCP and the boot
+scripts. The refusal comes when the new program can no longer return to
+the shell, so it dies with `SIGSEGV` and the shell prints
+`Segmentation fault`. It happens while `m5-config` started from the
+serial console or SSH is open, right after a save while the change is
+being applied, or with several SSH sessions open. Wait a few seconds and
+run it again, or close the menu or the other sessions. To check, read the
+counters with shell builtins (any program could be refused too):
+
+```sh
+while read -r k v <&3; do echo "$k $v"; done 3</sys/kernel/board/nommu_pool
+```
+
+`user_denied` counts the refusals; `dmesg | grep 'refused by user reserve'`
+names the programs. The panel's own shell is not limited by the reserve
+(GitHub issues #52 and #49).
+
+**A `while read ...; done <file` typed at the prompt prints one line and
+waits.** Images up to v0.8.0 have a BusyBox hush bug: in an interactive
+shell the loop reads the file's first line and then the terminal. Scripts
+are not affected. Read the file on another descriptor, as above
+(`done 3<file` with `read ... <&3`), or run the loop with
+`sh -c '...' </dev/null`. BusyBox patch `0003` fixes it (GitHub issue #54).
+
+**The USB serial port stops working (Windows error 31, or the port is gone
+after a re-plug)** while the board still answers ping and SSH. The cause
+is not known yet (GitHub issue #53). Before anything else, log in over SSH
+and, as root (`su` from the `m5` login), save:
+
+```sh
+cat /sys/class/tty/ttyGS1/console_dropped /sys/class/tty/ttyGS1/tx_recommits
+for o in 04 08 0c 10 18 24 2c 3c; do echo "0x$o $(devmem 0x500d20$o 32)"; done
+dmesg | tail -50
+```
+
+That is the USB Serial/JTAG controller at `0x500d2000`: `EP1_CONF` (04),
+`INT_RAW` (08), `INT_ST` (0c), `INT_ENA` (10), `CONF0` (18), `FRAM_NUM` (24,
+the USB frame number; it changes between two reads while the PC polls the
+device), `IN_EP1_ST` (2c) and `OUT_EP1_ST` (3c). Then try a re-plug. The Tab5 has no battery
+pack, so a re-plug is a power cycle; it brought the port back once, after
+the first re-plug had not. A power cycle also clears pstore, so read
+`/sys/fs/pstore/` first if the board restarted by itself.
+
 **Settings broke Wi-Fi or SSH.** Put an empty `factory-reset` file on the USB
 drive and reboot to restore the defaults (see the README).
 
