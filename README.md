@@ -14,7 +14,7 @@ This repository is the Tab5 port of [m5stamp-p4-c6-linux](https://github.com/tsu
 
 ## Status
 
-Checked on a Tab5 (ESP32-P4 rev v1.3, ST7121 panel). The checks for the v0.8.1 release are in [`linux/tests/v0.8.1-hardware-validation-2026-12-07.md`](linux/tests/v0.8.1-hardware-validation-2026-12-07.md) (v0.8.0: [`v0.8.0-hardware-validation-2026-12-06.md`](linux/tests/v0.8.0-hardware-validation-2026-12-06.md), v0.7.1: [`v0.7.1-hardware-validation-2026-11-25.md`](linux/tests/v0.7.1-hardware-validation-2026-11-25.md), v0.7.0: [`v0.7.0-hardware-validation-2026-11-25.md`](linux/tests/v0.7.0-hardware-validation-2026-11-25.md), v0.6.0: [`v0.6.0-hardware-validation-2026-11-15.md`](linux/tests/v0.6.0-hardware-validation-2026-11-15.md)). Hardware that is not supported yet is listed in #38. Each row names the issue where the result is recorded:
+Checked on a Tab5 (ESP32-P4 rev v1.3, ST7121 panel). The checks for the v0.8.2 release are in [`linux/tests/v0.8.2-hardware-validation-2026-12-09.md`](linux/tests/v0.8.2-hardware-validation-2026-12-09.md) (v0.8.1: [`v0.8.1-hardware-validation-2026-12-07.md`](linux/tests/v0.8.1-hardware-validation-2026-12-07.md), v0.8.0: [`v0.8.0-hardware-validation-2026-12-06.md`](linux/tests/v0.8.0-hardware-validation-2026-12-06.md), v0.7.1: [`v0.7.1-hardware-validation-2026-11-25.md`](linux/tests/v0.7.1-hardware-validation-2026-11-25.md), v0.7.0: [`v0.7.0-hardware-validation-2026-11-25.md`](linux/tests/v0.7.0-hardware-validation-2026-11-25.md), v0.6.0: [`v0.6.0-hardware-validation-2026-11-15.md`](linux/tests/v0.6.0-hardware-validation-2026-11-15.md)). Hardware that is not supported yet is listed in #38. Each row names the issue where the result is recorded:
 
 | Area | Result |
 | :--- | :--- |
@@ -22,6 +22,7 @@ Checked on a Tab5 (ESP32-P4 rev v1.3, ST7121 panel). The checks for the v0.8.1 r
 | Wi-Fi hardware | The C6 runs ESP-Hosted-NG 1.0.6 (`NG-1.0.6.0.1`); the kernel logs `mmc0: new SDIO card` and `wlan0` appears (#1). |
 | SoftAP + DHCP | `iw dev wlan0 info` reports `type AP`. A Linux station (a Stamp-P4) joined with WPA2, got a lease with gateway and DNS, and pinged the board and back (#4). An Android 15 phone joined with the SoftAP's name and key and had an address, gateway and DNS within about 4 s (#4, #9). The boot script reports `SoftAP started` only when `iw` shows the AP and its SSID with no new SDIO errors; otherwise it re-initialises the C6 once and then reports `SoftAP FAILED`, which `check-boot-log.py` treats as a failure (#22). |
 | Wi-Fi station | With `wifi_mode=sta` and the router's `wifi_ssid`/`wifi_psk` in `config.txt` (or on the Wi-Fi screen of `m5-config`), the board joined a 2.4 GHz WPA2 home router at boot, got a DHCP lease and set its clock by NTP; the C6 has no 5 GHz radio. Switching between SoftAP and station while Linux runs works both ways: two round trips with `S40network apply wifi_mode` (what a save of the mode in `m5-config` runs) each ended on the router with a lease and a ping through it. Before ESP-Hosted patch `0049`, the switch to station left `wlan0` with the address `00:00:00:00:00:00` (`SIOCSIFFLAGS: Cannot assign requested address`) and only a reboot joined the router. |
+| Wi-Fi TX power | The C6 transmits at most 11 dBm by default on the Tab5 (`wifi_txpower`, #55). At its own 20 dBm, on USB power without a pack, it kept being power-on reset and often died again at its first scan after a re-init; with the cap set before the scan it came back three times out of three. The C6 reports the cap after each set; the radiated power was not measured. |
 | Wi-Fi QR code | On the first boot the panel shows a QR code for the SoftAP for fifteen minutes. A camera read it back as the board's SSID and key; it clears itself, and it does not come back on the next boot (#9). |
 | SSH over Wi-Fi | `m5` logged in with its password through the SoftAP, relayed by the phone above (#4). |
 | Hostname | A fresh boot drive names the board `tab5` (#12). |
@@ -104,8 +105,8 @@ The release does not carry C6 binaries. The path used during bring-up (#1) updat
 
 Download the release package from [Releases](https://github.com/tsuyoshi-otake/m5stack-tab5-linux/releases):
 
-- **`m5stack-tab5-linux-smp-v0.8.1.zip`**: the partition binaries and `flash-candidate.ps1`.
-- **`m5stack-tab5-linux-smp-v0.8.1-16mb.bin.gz`**: the same as one 16 MiB image.
+- **`m5stack-tab5-linux-smp-v0.8.2.zip`**: the partition binaries and `flash-candidate.ps1`.
+- **`m5stack-tab5-linux-smp-v0.8.2-16mb.bin.gz`**: the same as one 16 MiB image.
 
 #### Option A: PowerShell script (recommended)
 
@@ -142,8 +143,8 @@ esptool.py --chip esp32p4 --port COM13 --baud 460800 \
 #### Option C: one 16 MiB image
 
 ```bash
-gzip -d m5stack-tab5-linux-smp-v0.8.1-16mb.bin.gz
-esptool.py --chip esp32p4 --port COM13 --baud 460800 write_flash 0x0 m5stack-tab5-linux-smp-v0.8.1-16mb.bin
+gzip -d m5stack-tab5-linux-smp-v0.8.2-16mb.bin.gz
+esptool.py --chip esp32p4 --port COM13 --baud 460800 write_flash 0x0 m5stack-tab5-linux-smp-v0.8.2-16mb.bin
 ```
 
 This overwrites the whole flash, including the stock NVS and PHY data and any credentials from an earlier install.
@@ -233,7 +234,7 @@ ext_ant_en=1      # select the external MMCX antenna (0 = internal antenna)
 
 `charger=auto|on|off` drives the battery charger's enable line (expander 0x44 P7; also in `m5-config`, Power menu). `auto`, the default, charges only when a battery pack is found at boot: on a Tab5 without a pack the charger otherwise keeps lifting the empty pack node to 8.4 V and the radio chip is power-on reset every few seconds, taking Wi-Fi and Bluetooth down each time ([measurements](linux/tab5/charger-no-pack.md)). Set `charger=on` once for a pack that was drained until its protection circuit cut it off: such a pack reads as "no pack" until a charger wakes it. Only the no-pack side is measured; no pack was available.
 
-`wifi_txpower=8–20|auto` caps the radio chip's Wi-Fi transmit power in dBm (#55; also `m5-config set wifi_txpower`). The Tab5 default is **11 dBm**; `auto` is the chip's own 20 dBm. On USB power with no pack and the charger off, the radio chip kept being power-on reset at 20 dBm — three times in under four hours, two of them taking Wi-Fi down for about 17 minutes — and ran 7 hours without one at 11 dBm. After a forced reset of the chip it died again at its first scan on three re-initialisations in a row at 20 dBm, and associated about 8 s after its return on three out of three with the cap set before the scan; a SoftAP switched from 11 to 20 dBm lost the chip within 15 s. The supply voltage itself was not measured. The cap is set before Wi-Fi starts, again once the link is up (after the association, or once the SoftAP is running) and after every reconnection, because the chip forgets it when it restarts and may when its Wi-Fi country changes. A lower cap shortens the range. The console shows `M3-lab: Wi-Fi TX power limit 11 dBm (the C6 reports 11 dBm)` each time.
+`wifi_txpower=8–20|auto` caps the radio chip's Wi-Fi transmit power in dBm (#55; also `m5-config set wifi_txpower`). The Tab5 default is **11 dBm**; `auto` is the chip's own 20 dBm. On USB power with no pack and the charger off, the radio chip kept being power-on reset at 20 dBm — three times in under four hours, two of them taking Wi-Fi down for about 17 minutes — and ran 7 hours without one at 11 dBm. After a forced reset of the chip it died again at its first scan on three re-initialisations in a row at 20 dBm, and associated about 8 s after its return on three out of three with the cap set before the scan; a SoftAP switched from 11 to 20 dBm lost the chip within 16 s. The supply voltage itself was not measured. The cap is set before Wi-Fi starts, again once the link is up (after the association, or once the SoftAP is running) and after every reconnection, because the chip forgets it when it restarts and may when its Wi-Fi country changes. A lower cap shortens the range. The console shows `M3-lab: Wi-Fi TX power limit 11 dBm (the C6 reports 11 dBm)` each time.
 
 Charger and battery state are exposed through the standard interfaces (#31): `/sys/class/power_supply/usb` (`online` follows the IP2326 `CHG_STAT` line — the same signal the stock firmware uses as its USB-C detect) and `/sys/class/power_supply/battery` (`voltage_now`/`current_now` from the INA226 on the 2S pack, `status`, and `capacity` — a linear pack-voltage estimate only, not a coulomb count).
 
@@ -310,7 +311,7 @@ ES_BOARD=tab5 bash linux/release-build.sh --vendor /path/to/out --profile m3-lab
 
 `release-build.sh` is the same wrapper the release workflow calls; it sets the three `NOMMU_*` variables that are the release settings of the user-pool allocator, then runs `linux/build-c68.sh`. This compiles the boot shim, the Linux 7.2 SMP kernel with the Tab5 device tree and patches, and the Buildroot root filesystem with BusyBox, Dropbear, MicroPython and the ESP-Hosted-NG driver. Without `ES_BOARD=tab5` the build is for the Stamp-P4.
 
-`linux/tools/package-release.py --board tab5 --build-output /path/to/out --boot-image /path/to/out/buildroot/images/boot.img --output release --version v0.8.1` makes the release files.
+`linux/tools/package-release.py --board tab5 --build-output /path/to/out --boot-image /path/to/out/buildroot/images/boot.img --output release --version v0.8.2` makes the release files.
 
 ---
 
