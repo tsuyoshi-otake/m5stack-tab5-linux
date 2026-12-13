@@ -47,10 +47,10 @@ autorun_config() {
 		case "$l" in "$AUTORUN_BOM"*) l=${l#"$AUTORUN_BOM"} ;; esac
 		case "$l" in *=*) ;; *) continue ;; esac
 		k=${l%%=*}; v=${l#*=}
-		while :; do case "$k" in " "|"$AUTORUN_TAB"*) k=${k#?} ;; *) break ;; esac; done
+		while :; do case "$k" in " "*|"$AUTORUN_TAB"*) k=${k#?} ;; *) break ;; esac; done
 		while :; do case "$k" in *" "|*"$AUTORUN_TAB") k=${k%?} ;; *) break ;; esac; done
 		case "$k" in ''|'#'*|*' '*|*"$AUTORUN_TAB"*) continue ;; esac
-		while :; do case "$v" in " "|"$AUTORUN_TAB"*) v=${v#?} ;; *) break ;; esac; done
+		while :; do case "$v" in " "*|"$AUTORUN_TAB"*) v=${v#?} ;; *) break ;; esac; done
 		while :; do case "$v" in *" "|*"$AUTORUN_TAB") v=${v%?} ;; *) break ;; esac; done
 		case "$k" in
 			autorun)
@@ -225,8 +225,8 @@ autorun_start() {
 	es_log "autorun: started $prog pid $!"
 }
 
-# Write a stable digest of a tree.  NUL-delimited find/sort and read keep
-# filenames as data (including spaces, quotes and newlines); the length and
+# Write a stable digest of a tree.  FAT forbids control characters. Preserve
+# spaces, quotes and backslashes with IFS= read -r. The length and
 # digest make the final text unambiguous too.  Do not call a failed scan
 # "unchanged": the caller must leave the known-good copy running.
 autorun_tree_digest() { # DIR OUTPUT
@@ -234,10 +234,13 @@ autorun_tree_digest() { # DIR OUTPUT
 	_raw="$_list.raw"
 	_one="$_list.one"
 	rm -f "$_list" "$_raw" "$_one"
-	find "$1" -type f -print0 > "$_raw" || { rm -f "$_list" "$_raw" "$_one"; return 1; }
-	sort -z < "$_raw" > "$_list" || { rm -f "$_list" "$_raw" "$_one"; return 1; }
+	# This image's compact find has no -type; filter regular files in the
+	# shell after its walk instead.
+	find "$1" > "$_raw" || { rm -f "$_list" "$_raw" "$_one"; return 1; }
+	LC_ALL=C sort < "$_raw" > "$_list" || { rm -f "$_list" "$_raw" "$_one"; return 1; }
 	: > "$2" || { rm -f "$_list" "$_raw" "$_one"; return 1; }
-	while IFS= read -r -d '' _file; do
+	while IFS= read -r _file; do
+		[ -f "$_file" ] || continue
 		_rel=${_file#"$1"/}
 		md5sum "$_file" > "$_one" || { rm -f "$_list" "$_raw" "$_one"; return 1; }
 		read -r _hash _rest < "$_one" || { rm -f "$_list" "$_raw" "$_one"; return 1; }

@@ -339,9 +339,9 @@ txpower_apply() {
 	[ "$1" = up ] || [ "$to" = up ] || return 0
 	if iw dev wlan0 set txpower limit "$((TXPW * 100))" 2>/dev/null; then
 		tg=$(iw dev wlan0 info 2>/dev/null | sed -n 's/.*txpower \([0-9]*\).*/\1/p')
-		if [ "$tg" = "$TXPW" ]; then
-			echo "${ti:--} $tg" > "$TXPW_DONE" 2>/dev/null || true
-			net_note "M3-lab: Wi-Fi TX power limit $TXPW dBm"
+		if [ -z "$tg" ] || [ "$tg" = "$TXPW" ]; then
+			echo "${ti:--} $TXPW" > "$TXPW_DONE" 2>/dev/null || true
+			net_note "M3-lab: Wi-Fi TX power limit $TXPW dBm (the C6 reports $tg dBm)"
 		else
 			echo "- $TXPW" > "$TXPW_DONE" 2>/dev/null || true
 			net_note "M3-lab: Wi-Fi TX power requested $TXPW dBm but C6 reports ${tg:-?} dBm; will retry"
@@ -435,10 +435,14 @@ sync_time() {
 	command -v ntpd >/dev/null 2>&1 || return 0
 	srv=$(conf_get ntp_server "$CFG" "$NOSPACE")
 	[ "$srv" = "none" ] && return 0
-	# Backgrounded as one process: "( ntpd ... && echo $(date) ) &" kept a
-	# ~480 KB subshell resident for the sync's whole duration (#40).  The
-	# "clock set" note is gone; ntpd's own stderr is suppressed as before.
-	ntpd -n -q -p "${srv:-pool.ntp.org}" >/dev/null 2>&1 &
+	proc_running ntpd && return 0
+	# The one-shot daemon exits with success after setting the clock.
+	# Do not keep a waiting shell on boards without an RTC.
+	if [ -c /dev/rtc0 ]; then
+		( ntpd -n -q -p "${srv:-pool.ntp.org}" && /etc/init.d/S02rtc synced ) >/dev/null 2>&1 &
+	else
+		ntpd -n -q -p "${srv:-pool.ntp.org}" >/dev/null 2>&1 &
+	fi
 }
 
 # udhcpd runs in the foreground under respawn (#29): it comes back
@@ -625,6 +629,7 @@ c6_reinit() {
 }
 
 start() {
+	rm -f /run/.sta-wait
 	# The cmdline boots with loglevel=4, so kernel markers at KERN_INFO and
 	# below (ES_WDT, OBS) stay in dmesg only.  Console traffic at loglevel 8
 	# starves SDIO/ARP on this NOMMU target even after the quiet ESP-Hosted
@@ -830,6 +835,7 @@ start() {
 				j=$((j + 1))
 				net_tick 1
 			done
+			: > /run/.sta-wait
 			echo "M3-lab: wlan0 link status after timeout"
 			iw dev wlan0 link 2>/dev/null || true
 			ifconfig wlan0 2>/dev/null || true
@@ -1083,8 +1089,8 @@ net_dispatch() {
 				done
 				txpower_apply live "$tf" ;;
 			wifi_link)
-				if sta_authorized && ! proc_running udhcpc; then
-					if run_dhcp; then sync_time; else dhcp_failed; fi
+				if [ -f /run/.sta-wait ] && sta_authorized && ! proc_running udhcpc; then
+					if run_dhcp; then rm -f /run/.sta-wait; sync_time; else dhcp_failed; fi
 					ssh_restart
 				fi ;;
 			channel)
@@ -1134,11 +1140,24 @@ net_dispatch() {
 	return 0
 }
 
+net_queued() {
+	for q in "$NET_PENDING" "$NET_PENDING".req.*; do
+		[ -s "$q" ] && return 0
+	done
+	return 1
+}
+
 net_apply() {
-	case " $* " in
-		*" full "*) echo full > "$NET_PENDING" ;;
-		*) echo "$*" >> "$NET_PENDING" ;;
-	esac
+	# Publish only complete requests. A new writer never opens a file
+	# already being drained, even when it arrives during net_dispatch.
+	[ "$#" -gt 0 ] || return 0
+	ns=0
+	while [ -e "$NET_PENDING.req.$$.$ns" ]; do ns=$((ns + 1)); done
+	if ! echo "$*" > "$NET_PENDING.tmp.$$" ||
+	   ! mv -f "$NET_PENDING.tmp.$$" "$NET_PENDING.req.$$.$ns"; then
+		echo "cannot queue network settings" >&2
+		return 1
+	fi
 	# The holder may already be past its last pending check; retry once so a
 	# just-released lock is picked up instead of stranding our queued keys.
 	if ! net_acquire; then
@@ -1160,21 +1179,25 @@ net_drain() {
 	rounds=0
 	while :; do
 		passes=0
-		while [ -s "$NET_PENDING" ] && [ "$passes" -lt 5 ]; do
+		while net_queued && [ "$passes" -lt 5 ]; do
 			passes=$((passes + 1))
+			set -- "$NET_PENDING" "$NET_PENDING".req.*
 			reqs=""
-			while IFS= read -r l || [ -n "$l" ]; do
-				reqs="$reqs $l"
-			done < "$NET_PENDING"
-			rm -f "$NET_PENDING"
-			net_dispatch $reqs
+			for q do
+				[ -s "$q" ] || continue
+				while IFS= read -r l || [ -n "$l" ]; do
+					reqs="$reqs $l"
+				done < "$q"
+			done
+			net_dispatch $reqs || { net_unlock; return 1; }
+			rm -f "$@" || { net_unlock; return 1; }
 		done
 		net_unlock
 		net_done
 		# A request written between the last drain and the unlock had no
 		# holder to drain it; pick it up ourselves.  If another requester
 		# already holds the lock it drains the file instead.
-		[ -s "$NET_PENDING" ] || break
+		net_queued || break
 		rounds=$((rounds + 1))
 		[ "$rounds" -ge 4 ] && break
 		net_acquire || break
@@ -1186,7 +1209,7 @@ net_drain() {
 # queues its keys.  Hand the lock on to them instead of stranding them.
 net_release() {
 	trap - EXIT
-	if [ -s "$NET_PENDING" ]; then
+	if net_queued; then
 		net_drain
 	else
 		net_unlock
@@ -1218,6 +1241,7 @@ case "${1:-start}" in
 		start
 		net_release ;;
 	stop)
+		rm -f /run/.sta-wait
 		net_acquire || { echo "network busy" >&2; exit 1; }
 		trap 'net_unlock' EXIT
 		stop_udhcpd

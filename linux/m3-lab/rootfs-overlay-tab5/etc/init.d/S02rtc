@@ -1,33 +1,10 @@
 #!/bin/sh
-# Tab5 only: restore system time from the RX8130 RTC (0x32, rtc-ds1307)
-# early in boot, then write the clock back once the one-shot ntpd from
-# S40network has finished -- the same hwclock -s / hwclock -w pair the
-# Stamp-P4 S41timesync does inline.  Everything is best-effort and only
-# runs when /dev/rtc0 actually exists, so a board without the RTC (or
-# with it disabled) is unaffected.
-
+# Restore early. S40network calls synced only after its one-shot NTP
+# client reports success. The applet has no standalone symlink.
+[ -c /dev/rtc0 ] || exit 0
 case "$1" in
-  start)
-	[ -c /dev/rtc0 ] && command -v hwclock >/dev/null 2>&1 || exit 0
-	hwclock -s 2>/dev/null || exit 0
-	# S40network starts one-shot ntpd only after DHCP.  Do not write the
-	# RTC merely because ntpd has not started yet; wait for a real sync.
-	(	i=0
-		while [ $i -lt 300 ]; do
-			if pidof ntpd >/dev/null 2>&1; then
-				while pidof ntpd >/dev/null 2>&1; do sleep 1; done
-				hwclock -w 2>/dev/null || true
-				exit 0
-			fi
-			i=$((i + 1)); sleep 1
-		done
-	) &
-	;;
-  stop) ;;
-  *)
-	echo "Usage: $0 {start|stop}" >&2
-	exit 1
-	;;
+	start) /bin/busybox hwclock -s 2>/dev/null || exit 0 ;;
+	synced) /bin/busybox hwclock -w ;;
+	stop) ;;
+	*) exit 1 ;;
 esac
-
-exit 0

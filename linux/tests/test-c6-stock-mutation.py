@@ -364,7 +364,7 @@ net_acquire
 
 def handoff_results(source):
     """start/stop give the lock to the requests queued while they held it."""
-    code = function(source, "net_drain") + function(source, "net_release")
+    code = "".join(function(source, n) for n in ("net_queued", "net_owns", "net_unlock", "net_drain", "net_release"))
     script = r'''
 . "$1"
 NET_LOCK=$2/net
@@ -373,6 +373,7 @@ net_dispatch() { printf '%s\n' "$*" >> "$NET_LOCK/../dispatched"; }
 net_done() { : > "$NET_LOCK.done"; }
 net_acquire() { mkdir "$NET_LOCK" 2>/dev/null; }
 mkdir "$NET_LOCK"
+echo $$ > "$NET_LOCK/pid"
 trap 'rm -rf "$NET_LOCK"; : > "$NET_LOCK.trap"' EXIT
 net_release
 '''
@@ -407,6 +408,9 @@ def reboot_results(source):
 C6_STOCK_LOCK=$2/stock
 BOOT_IMG=$2/boot.img
 SEEN_REF=$2/seen
+DONE_FILE=$2/done
+target=0:0
+read_generation() { CURRENT=0:0; }
 : > "$BOOT_IMG"
 log() { printf '%s\n' "$*" >> "$C6_STOCK_LOCK.log"; }
 tick() { :; }

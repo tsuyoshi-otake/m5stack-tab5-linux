@@ -65,7 +65,7 @@ body=$(sed -n '/^import_snapshot()/,/^}/p' "$daemon")
 echo "$body" | grep -q '^	pending_save_on' &&
 	ok "import_snapshot marks the in-flight import" ||
 	bad "import_snapshot lacks pending_save_on"
-sed -n '/import_snapshot &&/,+1p' "$daemon" | grep -q 'pending_save_off' &&
+sed -n '/if save_generation; then/,+4p' "$daemon" | grep -q 'pending_save_off' &&
 	ok "main loop drops the mark after the import" ||
 	bad "pending_save_off missing after import_snapshot"
 grep -q 'pending_save_on' "$daemon" && grep -q 'PENDING_MARK="/run/.bootsync-pending"' "$daemon" &&
@@ -79,12 +79,12 @@ grep -q 'pending_save_on' "$daemon" && grep -q 'PENDING_MARK="/run/.bootsync-pen
 rb_body=$(sed -n '/^import_reboot()/,/^}/p' "$daemon")
 n_rb=$(echo "$rb_body" | grep -c '	reboot$')
 n_off=$(echo "$rb_body" | grep -B2 '	reboot$' | grep -c 'pending_save_off$')
-n_ref=$(echo "$rb_body" | grep -B1 '	reboot$' |
-	grep -c 'touch -r "\$BOOT_IMG" "\$SEEN_REF"$')
+n_ref=$(echo "$rb_body" | grep -B3 '	reboot$' |
+	grep -c 'echo "\$target" > "\$DONE_FILE"$')
 n_call=$(echo "$body" | grep -c '		import_reboot ')
 [ "$(echo "$body" | grep -c '	reboot$')" -eq 0 ] && [ "$n_call" -eq 2 ] &&
 	[ "$n_rb" -eq 1 ] && [ "$n_off" -eq 1 ] && [ "$n_ref" -eq 1 ] &&
-	ok "both self-reboots clear the mark and SEEN_REF first" ||
+	ok "both self-reboots clear the mark and record the processed generation first" ||
 	bad "self-reboot drain: reboot=$n_rb off=$n_off ref=$n_ref"
 
 # 7. inittab execs ::shutdown:rcK directly -- the file must be +x in
