@@ -14,7 +14,7 @@ This repository is the Tab5 port of [m5stamp-p4-c6-linux](https://github.com/tsu
 
 ## Status
 
-Checked on a Tab5 (ESP32-P4 rev v1.3, ST7121 panel). The checks for the v0.8.2 release are in [`linux/tests/v0.8.2-hardware-validation-2026-12-09.md`](linux/tests/v0.8.2-hardware-validation-2026-12-09.md) (v0.8.1: [`v0.8.1-hardware-validation-2026-12-07.md`](linux/tests/v0.8.1-hardware-validation-2026-12-07.md), v0.8.0: [`v0.8.0-hardware-validation-2026-12-06.md`](linux/tests/v0.8.0-hardware-validation-2026-12-06.md), v0.7.1: [`v0.7.1-hardware-validation-2026-11-25.md`](linux/tests/v0.7.1-hardware-validation-2026-11-25.md), v0.7.0: [`v0.7.0-hardware-validation-2026-11-25.md`](linux/tests/v0.7.0-hardware-validation-2026-11-25.md), v0.6.0: [`v0.6.0-hardware-validation-2026-11-15.md`](linux/tests/v0.6.0-hardware-validation-2026-11-15.md)). Hardware that is not supported yet is listed in #38. Each row names the issue where the result is recorded:
+Checked on a Tab5 (ESP32-P4 rev v1.3, ST7121 panel). See the [v0.8.3 hardware checks](linux/tests/v0.8.3-hardware-validation-2026-12-14.md). The checks for the v0.8.2 release are in [`linux/tests/v0.8.2-hardware-validation-2026-12-09.md`](linux/tests/v0.8.2-hardware-validation-2026-12-09.md) (v0.8.1: [`v0.8.1-hardware-validation-2026-12-07.md`](linux/tests/v0.8.1-hardware-validation-2026-12-07.md), v0.8.0: [`v0.8.0-hardware-validation-2026-12-06.md`](linux/tests/v0.8.0-hardware-validation-2026-12-06.md), v0.7.1: [`v0.7.1-hardware-validation-2026-11-25.md`](linux/tests/v0.7.1-hardware-validation-2026-11-25.md), v0.7.0: [`v0.7.0-hardware-validation-2026-11-25.md`](linux/tests/v0.7.0-hardware-validation-2026-11-25.md), v0.6.0: [`v0.6.0-hardware-validation-2026-11-15.md`](linux/tests/v0.6.0-hardware-validation-2026-11-15.md)). Hardware that is not supported yet is listed in #38. Each row names the issue where the result is recorded:
 
 | Area | Result |
 | :--- | :--- |
@@ -98,27 +98,45 @@ The release does not carry C6 binaries. The path used during bring-up (#1) updat
 
 1. Build the NG firmware: `bash linux/m2/build-c6.sh --vendor <out>` (`C6_BT=0` leaves out the BLE controller; the default `C6_BT=1` keeps it and the kernel registers `hci0` for it, see [Status](#status)). `<out>/C6_PATCH_MANIFEST.txt` records the `network_adapter.bin` SHA-256 and the patches.
 2. Build the temporary updater for the Tab5 wiring: `ES_BOARD=tab5 bash linux/m2/build-ota-host.sh <external-source-root> <out>/build/network_adapter.bin <ota-out>`. `<external-source-root>` holds `esp_idf` and an `esp_hosted_mcu` checkout (v2.13.0 or newer). The Tab5 variant switches the C6 supply on through the I/O expander before ESP-Hosted resets the C6.
-3. Write it with `linux/m2/ota-host/flash-ota-host.ps1 -Port COM13 -PythonPath python -ArtifactsDirectory <ota-out> -StockReadback tab5-stock.bin -AllowCandidateWrite`. It refuses to run without a stock readback of this board.
+3. Write it with `linux/m2/ota-host/flash-ota-host.ps1 -Port COM13 -PythonPath python -ArtifactsDirectory <ota-out> -StockReadback tab5-stock.bin -ExpectedStockSha256 <hash> -AllowCandidateWrite`. It refuses to run without a stock readback of this board.
 4. The updater sends the C6 image over SDIO on its next boot. Then write the Linux release image as in step 3 below.
 
 ### 3. Flash Linux
 
+Before writing, read the P4 flash twice from the same board, compare the
+SHA-256 hashes, and keep a private copy of its boot files. Check the board
+model and serial port. After updating, check the boot log and confirm the
+Wi-Fi settings, accounts and programs are present.
+
+| Situation | Procedure | Effect on settings |
+| --- | --- | --- |
+| Existing installation with A/B slots | Extract the ZIP and run the PowerShell script without `-WriteBoot` | Preserves both slots and their metadata |
+| First installation on an erased DTB region | Supply `-InitialInstall -WriteBoot -StockReadback <file> -ExpectedStockSha256 <hash>` | Installs a new configuration |
+| Migration from an older layout with a recognized DTB | Back up and use `-WriteBoot`, then restore the files you need | Replaces the boot image and resets the slot selection |
+| Factory firmware with an unknown layout or deliberate recovery | Identify the hardware independently and back it up before choosing the matching full image | Overwrites the entire 16 MiB P4 flash, including settings and programs |
+
+A short or failed DTB read stops the update. `-AllowBoardChange` applies only
+to an identified board. `-WhatIf` checks local inputs without opening the port.
+The P4 backup covers the P4 only. A separate C6 update requires its own
+recovery plan. Verify that the temporary updater reports a successful transfer
+and the expected C6 version before reinstalling Linux.
+
 Download the release package from [Releases](https://github.com/tsuyoshi-otake/m5stack-tab5-linux/releases):
 
-- **`m5stack-tab5-linux-smp-v0.8.2.zip`**: the partition binaries and `flash-candidate.ps1`.
-- **`m5stack-tab5-linux-smp-v0.8.2-16mb.bin.gz`**: the same as one 16 MiB image.
+- **`m5stack-tab5-linux-smp-v0.8.3.zip`**: the partition binaries and `flash-candidate.ps1`.
+- **`m5stack-tab5-linux-smp-v0.8.3-16mb.bin.gz`**: the same as one 16 MiB image.
 
 #### Option A: PowerShell script (recommended)
 
 Unzip the package and run, from the folder:
 
 ```powershell
-.\flash-candidate.ps1 -Port COM13 -AllowCandidateWrite -StockReadback ..\tab5-stock.bin
+.\flash-candidate.ps1 -Port COM13 -AllowCandidateWrite
 ```
 
-For an existing A/B-initialized board this is the update path: it preserves both
+On a board with initialized A/B slots, this command preserves both
 configuration slots, Wi-Fi credentials and programs. Back up the 16 MiB flash
-and the boot drive first; do not publish either backup. `-WriteBoot`, a manual
+and the boot drive first. Keep both backups private. `-WriteBoot`, a manual
 `boot.img` write, or the 16 MiB image replaces the boot configuration; the
 script also erases A/B selection after `-WriteBoot`. Use those only for a new
 installation or deliberate recovery. `-WhatIf` performs local checks only and
@@ -126,13 +144,13 @@ never opens the serial port.
 
 Write with this script rather than calling esptool directly: it prints each artifact's SHA-256 and the kernel build it wrote (`Expect after boot: uname -v = …`), so the booted image can be reconciled against what was written. It checks the artifact sizes, writes the bootloader, partition table, boot shim, kernel, root filesystem and DTB, verifies them, and resets the board so Linux boots (pass `-NoReset` to leave it in download mode instead). The boot slots (`/boot` with your Wi-Fi settings and credentials) and the A/B metadata are kept by default; `-WriteBoot` writes `boot.img` and resets the A/B choice (needed the first time). It also checks the board twice: the artifact DTB's model must match `-Board` (default: the package's own board — Tab5 here), and it reads the DTB already in flash so writing a Tab5 image over a board that last ran Stamp-P4 stops unless you pass `-AllowBoardChange`. `-StockReadback` is optional: it makes the script check that the file is a 16 MiB dump with the SHA-256 `a260eda9…` of the author's unit, so pass `-ExpectedStockSha256 <hash>` with the hash of your own dump, or leave it out.
 
-The first install needs `-WriteBoot` so that the boot FAT image exists:
+For an erased DTB region, use the verified backup and its SHA-256 value.
 
 ```powershell
-.\flash-candidate.ps1 -Port COM13 -AllowCandidateWrite -WriteBoot
+.\flash-candidate.ps1 -Port COM13 -AllowCandidateWrite -InitialInstall -WriteBoot -StockReadback ..\tab5-stock.bin -ExpectedStockSha256 <hash>
 ```
 
-#### Option B: manual esptool
+#### Option B — replace boot settings and reset A/B metadata manually
 
 ```bash
 esptool.py --chip esp32p4 --port COM13 --baud 460800 \
@@ -148,11 +166,11 @@ esptool.py --chip esp32p4 --port COM13 --baud 460800 \
     --before default_reset --after hard_reset erase_region 0xfc0000 0x2000
 ```
 
-#### Option C: one 16 MiB image
+#### Option C — overwrite all 16 MiB, including settings
 
 ```bash
-gzip -d m5stack-tab5-linux-smp-v0.8.2-16mb.bin.gz
-esptool.py --chip esp32p4 --port COM13 --baud 460800 write_flash 0x0 m5stack-tab5-linux-smp-v0.8.2-16mb.bin
+gzip -d m5stack-tab5-linux-smp-v0.8.3-16mb.bin.gz
+esptool.py --chip esp32p4 --port COM13 --baud 460800 write_flash 0x0 m5stack-tab5-linux-smp-v0.8.3-16mb.bin
 ```
 
 This overwrites the whole flash, including the stock NVS and PHY data and any credentials from an earlier install.
@@ -319,7 +337,7 @@ ES_BOARD=tab5 bash linux/release-build.sh --vendor /path/to/out --profile m3-lab
 
 `release-build.sh` is the same wrapper the release workflow calls; it sets the three `NOMMU_*` variables that are the release settings of the user-pool allocator, then runs `linux/build-c68.sh`. This compiles the boot shim, the Linux 7.2 SMP kernel with the Tab5 device tree and patches, and the Buildroot root filesystem with BusyBox, Dropbear, MicroPython and the ESP-Hosted-NG driver. Without `ES_BOARD=tab5` the build is for the Stamp-P4.
 
-`linux/tools/package-release.py --board tab5 --build-output /path/to/out --boot-image /path/to/out/buildroot/images/boot.img --output release --version v0.8.2` makes the release files.
+`linux/tools/package-release.py --board tab5 --build-output /path/to/out --boot-image /path/to/out/buildroot/images/boot.img --output release --version v0.8.3` makes the release files.
 
 ---
 
