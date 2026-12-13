@@ -515,7 +515,7 @@ def main():
         ("guard_never_retried", '[ "$_net_try" -lt 20 ] || return 1', 'return 1'),
     ])
     count += mutation_suite(NETWORK.read_text(), handoff_results, [
-        ("strand_queued_requests", 'if [ -s "$NET_PENDING" ]; then', 'if false; then'),
+        ("strand_queued_requests", 'if net_queued; then', 'if false; then'),
         ("exit_trap_steals_next_lock", '\ttrap - EXIT\n', '\t:\n'),
     ])
     count += mutation_suite(HELPER.read_text(), stage_results, [
