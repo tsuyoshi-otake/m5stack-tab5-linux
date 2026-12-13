@@ -368,11 +368,22 @@ static void bdaddr_str(const bdaddr_t *a, char *out)
 
 static int str_bdaddr(const char *s, bdaddr_t *a)
 {
-	unsigned int b[6];
-	if (sscanf(s, "%x:%x:%x:%x:%x:%x",
-		   &b[5], &b[4], &b[3], &b[2], &b[1], &b[0]) != 6)
-		return -1;
-	for (int i = 0; i < 6; i++) a->b[i] = b[i];
+	bdaddr_t tmp;
+	if (strlen(s) != 17) return -1;
+	for (int i = 0; i < 6; i++) {
+		unsigned int v = 0;
+		if (i && s[3*i - 1] != ':') return -1;
+		for (int j = 0; j < 2; j++) {
+			unsigned char c = s[3*i + j];
+			v <<= 4;
+			if (c >= '0' && c <= '9') v |= c - '0';
+			else if (c >= 'a' && c <= 'f') v |= c - 'a' + 10;
+			else if (c >= 'A' && c <= 'F') v |= c - 'A' + 10;
+			else return -1;
+		}
+		tmp.b[5-i] = v;
+	}
+	*a = tmp;
 	return 0;
 }
 
@@ -498,6 +509,8 @@ static int adapter_up(int mgmt, int verbose)
 	for (int k = 0; k < 30; k++) {
 		int ev = mgmt_recv(mgmt, b, sizeof(b), 250);
 		if (ev <= 0) continue;
+		struct mgmt_hdr *h = (void *)b;
+		if (h->index != HCI_DEV || h->len < 3) continue;
 		if (ev == MGMT_EV_CMD_COMPLETE) {
 			struct mgmt_ev_cmd_complete *c = (void *)(b + 6);
 			if (c->opcode == MGMT_OP_SET_POWERED && !c->status)
@@ -524,29 +537,47 @@ static int cmd_scan(int secs)
 	int fd = mgmt_open();
 	if (fd < 0) { perror("mgmt socket"); return 1; }
 	if (adapter_up(fd, 1) < 0) {
-		fprintf(stderr, "adapter power-on failed\n");
+		fprintf(stderr, "adapter power-on failed\n"); close(fd); return 1;
 	}
 
 	struct mgmt_cp_start_discovery sd = { .type = MGMT_DISCOV_TYPE_LE };
 	if (mgmt_send(fd, MGMT_OP_START_DISCOVERY, HCI_DEV, &sd, 1)) {
-		perror("start discovery"); return 1; }
+		perror("start discovery"); close(fd); return 1; }
 	printf("scanning %d s ...\n", secs);
 	fflush(stdout);
 
-	int loops = secs * 4;
-	while (loops-- > 0) {
+	int started = 0, result = 1;
+	struct timespec now;
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	time_t deadline = now.tv_sec + 6;
+	for (;;) {
+		clock_gettime(CLOCK_MONOTONIC, &now);
+		if (now.tv_sec >= deadline) {
+			if (started) result = 0;
+			else fprintf(stderr, "scan start timed out\n");
+			break;
+		}
 		int ev = mgmt_recv(fd, buf, sizeof(rxbuf), 250);
-		if (ev <= 0) continue;
-		if (ev != MGMT_EV_DEVICE_FOUND) {
-			if (ev == MGMT_EV_CMD_STATUS ||
-			    ev == MGMT_EV_CMD_COMPLETE) {
-				struct mgmt_ev_cmd_complete *c = (void *)(buf + 6);
-				printf("  [%s op=%04x st=%02x]\n",
-				       ev_name(ev), c->opcode, c->status);
+		if (ev < 0) { fprintf(stderr, "scan receive failed\n"); break; }
+		if (!ev) continue;
+		struct mgmt_hdr *h = (void *)buf;
+		if (h->index != HCI_DEV) continue;
+		if (ev == MGMT_EV_CMD_STATUS || ev == MGMT_EV_CMD_COMPLETE) {
+			struct mgmt_ev_cmd_complete *c = (void *)(buf + 6);
+			if (h->len < 3 || c->opcode != MGMT_OP_START_DISCOVERY) continue;
+			if (c->status) {
+				fprintf(stderr, "scan rejected (status %02x)\n", c->status);
+				break;
+			}
+			if (!started && ev == MGMT_EV_CMD_COMPLETE) {
+				started = 1;
+				deadline = now.tv_sec + secs + 1;
 			}
 			continue;
 		}
+		if (!started || ev != MGMT_EV_DEVICE_FOUND) continue;
 		struct mgmt_ev_device_found *d = (void *)(buf + 6);
+		if (h->len < sizeof(*d) || d->eir_len > h->len - sizeof(*d)) continue;
 		char a[18], name[200] = "";
 		bdaddr_str(&d->addr.bdaddr, a);
 		eir_name(d->eir, d->eir_len, name, sizeof(name));
@@ -557,9 +588,9 @@ static int cmd_scan(int secs)
 		fflush(stdout);
 	}
 	struct mgmt_cp_stop_discovery sp = { .type = MGMT_DISCOV_TYPE_LE };
-	mgmt_send(fd, MGMT_OP_STOP_DISCOVERY, HCI_DEV, &sp, 1);
+	if (started) mgmt_send(fd, MGMT_OP_STOP_DISCOVERY, HCI_DEV, &sp, 1);
 	close(fd);
-	return 0;
+	return result;
 }
 
 /* ---- mgmt-test: raw bring-up diagnostic ---- */
@@ -2022,6 +2053,11 @@ static int cmd_list(void)
 
 static int cmd_forget(const char *arg)
 {
+	bdaddr_t a;
+	if (strcmp(arg, "all") && str_bdaddr(arg, &a)) {
+		fprintf(stderr, "bad addr\n");
+		return 2;
+	}
 	int mgmt = mgmt_open();
 	if (mgmt < 0) { perror("mgmt"); return 1; }
 	adapter_up(mgmt, 0);
@@ -2050,8 +2086,6 @@ static int cmd_forget(const char *arg)
 		return cr ? 8 : 0;
 	}
 
-	bdaddr_t a;
-	if (str_bdaddr(arg, &a)) { fprintf(stderr, "bad addr\n"); return 2; }
 	struct bond_entry *b = bond_find(&a);
 	struct mgmt_cp_unpair_device cp;
 	memset(&cp, 0, sizeof(cp));

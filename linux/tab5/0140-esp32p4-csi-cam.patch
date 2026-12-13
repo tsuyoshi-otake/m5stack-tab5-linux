@@ -27,7 +27,7 @@ shim-patched espressif,scanout-chan.
 
 --- /dev/null
 +++ b/drivers/misc/esp32p4_cam.c
-@@ -0,0 +1,654 @@
+@@ -0,0 +1,675 @@
 +// SPDX-License-Identifier: GPL-2.0
 +/*
 + * ESP32-P4 MIPI-CSI one-shot raw capture (Tab5 camera bring-up).
@@ -45,6 +45,7 @@ shim-patched espressif,scanout-chan.
 +#include <linux/io.h>
 +#include <linux/ioport.h>
 +#include <linux/miscdevice.h>
++#include <linux/mutex.h>
 +#include <linux/module.h>
 +#include <linux/of.h>
 +#include <linux/platform_device.h>
@@ -196,6 +197,8 @@ shim-patched espressif,scanout-chan.
 +	void __iomem *clkrst;
 +	void __iomem *pmu;
 +	struct gpio_desc *rst;
++	struct mutex lock;
++	bool opened;
 +	struct miscdevice misc;
 +	void *fb_va;
 +	dma_addr_t fb_pa;
@@ -502,6 +505,18 @@ shim-patched espressif,scanout-chan.
 +	return -ETIMEDOUT;
 +}
 +
++static int cam_open(struct inode *ino, struct file *f)
++{
++	struct esp32p4_cam *c =
++		container_of(f->private_data, struct esp32p4_cam, misc);
++
++	guard(mutex)(&c->lock);
++	if (c->opened)
++		return -EBUSY;
++	c->opened = true;
++	return 0;
++}
++
 +static ssize_t cam_read(struct file *f, char __user *buf, size_t cnt,
 +			loff_t *pos)
 +{
@@ -509,6 +524,7 @@ shim-patched espressif,scanout-chan.
 +		container_of(f->private_data, struct esp32p4_cam, misc);
 +	int ret;
 +
++	guard(mutex)(&c->lock);
 +	if (*pos == 0) {
 +		ret = c->prepared ? 0 : cam_prepare(c);
 +		if (!ret)
@@ -527,6 +543,7 @@ shim-patched espressif,scanout-chan.
 +
 +	if (cmd != CAM_IOC_PREPARE)
 +		return -ENOTTY;
++	guard(mutex)(&c->lock);
 +	return cam_prepare(c);
 +}
 +
@@ -539,6 +556,8 @@ shim-patched espressif,scanout-chan.
 +	struct esp32p4_cam *c =
 +		container_of(f->private_data, struct esp32p4_cam, misc);
 +
++	guard(mutex)(&c->lock);
++	c->opened = false;
 +	if (c->prepared) {
 +		writel(0, c->brg + BRG_CSI_EN);
 +		writel(GDMA_CHEN_DIS(c->chan), c->gdma + GDMA_CHEN0);
@@ -550,6 +569,7 @@ shim-patched espressif,scanout-chan.
 +
 +static const struct file_operations cam_fops = {
 +	.owner = THIS_MODULE,
++	.open = cam_open,
 +	.read = cam_read,
 +	.unlocked_ioctl = cam_ioctl,
 +	.release = cam_release,
@@ -648,6 +668,7 @@ shim-patched espressif,scanout-chan.
 +	c->misc.name = "cam0";
 +	c->misc.fops = &cam_fops;
 +	platform_set_drvdata(pdev, c);
++	mutex_init(&c->lock);
 +	return misc_register(&c->misc);
 +}
 +

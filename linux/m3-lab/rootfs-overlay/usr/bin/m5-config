@@ -35,7 +35,11 @@ ETC_BOARD="${M5CFG_ETC_BOARD:-/etc/board}"
 BOOT_MNT="${M5CFG_BOOT_MNT:-/boot}"
 HOME_M5="${M5CFG_HOME_M5:-/home/m5}"
 HOME_ROOT="${M5CFG_HOME_ROOT:-/root}"
-LOCK="$RUN_DIR/.m5-config.lock"
+if [ -r /usr/lib/board/boot-lock.sh ]; then
+	. /usr/lib/board/boot-lock.sh
+else
+	. "${0%/*}/../lib/board/boot-lock.sh"
+fi
 WORK_IMG="$PUB_DIR/.m5cfg-img.$$"
 MNT="$RUN_DIR/.m5cfg-mnt.$$"
 # bootsyncd and S40network count the saves they have dealt with in
@@ -45,6 +49,7 @@ APPLY_DONE="$RUN_DIR/.netapply.done"
 APPLY_WAIT="${M5CFG_APPLY_WAIT:-10}"
 _AWAIT=0
 CR=$(printf '\r')
+BOM=$(printf '\357\273\277')
 # A newline inside quotes: $(printf '\n') would be stripped to empty.
 NL='
 '
@@ -64,7 +69,7 @@ key_file() { # -> KF
 	esac
 }
 key_secret() {
-	case "$1" in password|root_password) return 0 ;; *) return 1 ;; esac
+	case "$1" in wifi_psk|password|root_password) return 0 ;; *) return 1 ;; esac
 }
 key_unset_ok() {
 	case "$1" in password|root_password) return 1 ;; *) return 0 ;; esac
@@ -142,8 +147,12 @@ eff_file() { # -> EFF
 # optional blanks, "=" -- the same shape conf_get matches, so a
 # "#key=..." comment never counts.
 is_key_line() {
-	case "$1" in *=*) ;; *) return 1 ;; esac
-	_k=${1%%=*}
+	_line=$1
+	# UTF-8 BOM is a file marker, not part of the first key.  Treat it
+	# consistently with the boot scripts, which already accept it.
+	case "$_line" in "$BOM"*) _line=${_line#"$BOM"} ;; esac
+	case "$_line" in *=*) ;; *) return 1 ;; esac
+	_k=${_line%%=*}
 	case "$_k" in ''|'#'*|*\ *#*|*'	'#*) return 1 ;; esac
 	while :; do
 		case "$_k" in
@@ -365,23 +374,17 @@ validate() { # $1 key, $2 value
 }
 
 # -------------------------------------------------------- key editing ----
-# These run inside the mounted working copy ($MNT).  Only the first
-# "key=" line is touched; every other byte (comments, order, CRLF on
-# other lines, indentation) is copied through unchanged.  On the
-# replaced line itself the leading blanks are kept, and the CR is kept
-# when the original line had one (Stamp users edit these files with
-# Notepad); an appended line uses a plain LF.
+# These run inside the mounted working copy ($MNT).  The first valid
+# definition wins when reading, so an edit keeps that definition and
+# removes later duplicates.  Comments, order, CRLF on other lines and
+# indentation are copied through unchanged.
 
-# Remove the first line that sets $2 in file $1 (builtins only).
+# Remove every line that sets $2 in file $1 (builtins only), so a stale
+# duplicate cannot revive a setting after its effective definition is gone.
 editor_del() {
-	_d_done=0
 	{
 		while IFS= read -r _l || [ -n "$_l" ]; do
-			if [ "$_d_done" -eq 0 ] && is_key_line "$_l" "$2"; then
-				_d_done=1
-			else
-				printf '%s\n' "$_l"
-			fi
+			is_key_line "$_l" "$2" || printf '%s\n' "$_l"
 		done
 	} < "$1" > "$1.new" || { rm -f "$1.new"; return 1; }
 	mv -f "$1.new" "$1"
@@ -393,7 +396,12 @@ editor_set() {
 	_s_done=0
 	{
 		while IFS= read -r _l || [ -n "$_l" ]; do
-			if [ "$_s_done" -eq 0 ] && is_key_line "$_l" "$2"; then
+			if is_key_line "$_l" "$2"; then
+				# Discard later duplicate definitions.  Preserve a BOM on
+				# the effective first line; it belongs to the file, not key.
+				[ "$_s_done" -eq 0 ] || continue
+				_bom=""
+				case "$_l" in "$BOM"*) _bom=$BOM; _l=${_l#"$BOM"} ;; esac
 				# the leading blanks of the original line
 				_kk=${_l%%=*}
 				while :; do
@@ -407,7 +415,7 @@ editor_set() {
 					*"$CR") _eol=$CR ;;   # keep a CRLF line ending
 					*) _eol="" ;;
 				esac
-				printf '%s%s\n' "$_indent$2=$3" "$_eol"
+				printf '%s%s%s\n' "$_bom$_indent$2=$3" "$_eol"
 				_s_done=1
 			else
 				printf '%s\n' "$_l"
@@ -463,19 +471,38 @@ lun_file() { # -> LF
 # tty -- those belong to the session teardown below.
 _drive_clean() {
 	umount "$MNT" 2>/dev/null
-	rm -rf "$MNT" "$WORK_IMG" "$LOCK"
-	# The rm is an exec and can be refused for want of memory (seen on
-	# B64 right after a save, while the change was being applied).  The
-	# lock dir then stays, and with the pid of a menu that is still up
-	# in it, that menu's own next save was turned away as "another
-	# m5-config is running".  Emptying the pid file takes no exec and
-	# marks the lock stale: the next save, ours or anyone's, takes it.
-	if [ -d "$LOCK" ]; then echo 2>/dev/null > "$LOCK/pid"; fi
+	rm -rf "$MNT" "$WORK_IMG"
+	drop_drive
+	if [ "$reserved" = 1 ]; then
+		rm -f "$RUN_DIR/.boot-reserve/ready" "$RUN_DIR/.boot-reserve/pid"
+		rmdir "$RUN_DIR/.boot-reserve"
+		reserved=""
+	fi
 }
-
-# _cleanup: session teardown, runs once at session end (EXIT trap or
-# the signal handler).  _drive_clean is in it too so a signal in the
-# middle of a save still drops the mount and the lock dir.
+drive_available() {
+	if lun_file; then
+		_b=""
+		read -r _b < "$LF" || return 1
+		[ -z "$_b" ]
+	else
+		for _u in "$UDC_ROOT"/*; do [ ! -e "$_u" ] || return 1; done
+	fi
+}
+reserve_drive() {
+	lun_file || { drive_available; return; }
+	[ -f "$RUN_DIR/.bootsync-ready" ] || { drive_available; return; }
+	mkdir "$RUN_DIR/.boot-reserve" || return 1
+	reserved=1
+	echo "$$" > "$RUN_DIR/.boot-reserve/pid" || return 1
+	echo "m5-config: safely eject the drive on the PC to continue" >&2
+	_wait=0
+	while [ "$_wait" -lt 30 ]; do
+		[ -f "$RUN_DIR/.boot-reserve/ready" ] && drive_available && return 0
+		sleep 1 || return 1
+		_wait=$((_wait + 1))
+	done
+	return 1
+}
 _cleanup() {
 	trap - EXIT HUP INT TERM
 	[ "$_pal_on" = 1 ] && _pal_restore
@@ -578,23 +605,14 @@ _drive_save() {
 	fi
 	[ -f "$BOOT_IMG" ] || { echo "m5-config: $BOOT_IMG is missing" >&2; return 1; }
 
-	_x mkdir "$LOCK" 2>/dev/null || {
-		[ "$?" = 4 ] && {
-			echo "m5-config: busy (low memory); nothing was changed" >&2
-			return 1; }
-		_p=""
-		[ -f "$LOCK/pid" ] && read -r _p < "$LOCK/pid"
-		if [ -n "$_p" ] && kill -0 "$_p" 2>/dev/null; then
-			echo "m5-config: another m5-config is running (pid $_p)" >&2
-			return 1
-		fi
-		rm -rf "$LOCK"
-		mkdir "$LOCK" 2>/dev/null || { echo "m5-config: could not lock" >&2; return 1; }
-	}
-	echo $$ > "$LOCK/pid" 2>/dev/null
 	trap _cleanup EXIT
 	trap '_cleanup; exit 130' HUP INT TERM
-
+	if ! reserve_drive || ! take_drive || ! drive_available || ! generation || ! img_hash "$BOOT_IMG"; then
+		echo "m5-config: drive busy; safely eject the USB drive first" >&2
+		_drive_clean; return 1
+	fi
+	origin_gen=$GEN
+	origin_hash=$HASH
 	_x mkdir -p "$MNT" 2>/dev/null || {
 		[ "$?" = 4 ] &&
 			echo "m5-config: busy (low memory); nothing was changed" >&2
@@ -640,21 +658,11 @@ _drive_save() {
 	fi
 	_apply_count
 	_ac0=$AC
-	_x mv -f "$WORK_IMG" "$BOOT_IMG" || {
-		[ "$?" = 4 ] &&
-			echo "m5-config: busy (low memory); nothing was changed" >&2 ||
-			echo "m5-config: could not replace $BOOT_IMG" >&2
-		_drive_clean; return 1; }
-
-	# A host holding the USB drive keeps the old (already-open) image
-	# until the gadget drops it.  The eject makes the host see the new
-	# file and turns the save into an immediate eject-import; without a
-	# LUN the swap itself wakes bootsyncd's settle path.
-	lun_file && {
-		_b=""
-		read -r _b < "$LF" 2>/dev/null || true
-		[ -n "$_b" ] && echo 1 > "${LF%file}forced_eject" 2>/dev/null || true
-	}
+	if ! drive_available || ! publish_image "$WORK_IMG"; then
+		echo "m5-config: drive changed or unavailable; edit again" >&2
+		_drive_clean; return 1
+	fi
+	_drive_clean
 
 	# The save can take SAVE_WAIT seconds; on the panel the message
 	# area says what the wait is for instead of looking hung.  The
@@ -670,7 +678,7 @@ _drive_save() {
 		_nap 5 || sleep 1 2>/dev/null || _spin
 		_saved=""
 		[ -f "$FLASH_HASH_FILE" ] && read -r _saved < "$FLASH_HASH_FILE"
-		if [ "$_saved" = "$new" ]; then
+		if save_result "$_saved"; then
 			echo "m5-config: saved to flash"
 			_apply_wait
 			_drive_clean
@@ -2471,7 +2479,11 @@ menu_blekbd() {
 				_addr=""
 				if [ "$_TOUCH" = 1 ]; then
 					msg " scanning 8 s ..."
-					"$BLEKBD" scan 8 > /tmp/ble-scan.txt 2>&1
+					"$BLEKBD" scan 8 > /tmp/ble-scan.txt 2>&1 || {
+						_picks=""
+						msg "  scan failed; check Bluetooth and retry"
+						pause; continue
+					}
 					_blescan /tmp/ble-scan.txt
 					if [ -z "$_picks" ]; then
 						msg "  no keyboards found"
@@ -2493,7 +2505,11 @@ menu_blekbd() {
 					"$BLEKBD" pair "$_addr"; _rc=$?
 					ble_after_pair "$_rc"
 				else
-					"$BLEKBD" scan 8
+					"$BLEKBD" scan 8 || {
+						_picks=""
+						msg "  scan failed; check Bluetooth and retry"
+						pause; continue
+					}
 					ask "  address AA:BB:.. (empty cancels): " || continue
 					_addr=$REPLY
 					if [ -n "$_addr" ]; then

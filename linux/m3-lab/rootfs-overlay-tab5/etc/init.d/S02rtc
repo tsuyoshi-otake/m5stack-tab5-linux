@@ -10,15 +10,17 @@ case "$1" in
   start)
 	[ -c /dev/rtc0 ] && command -v hwclock >/dev/null 2>&1 || exit 0
 	hwclock -s 2>/dev/null || exit 0
-	# Persist the system clock after the backgrounded `ntpd -n -q`
-	# exits; if it never ran the write just stores the RTC-restored
-	# value back, which is a no-op.  Give up after 5 minutes.
+	# S40network starts one-shot ntpd only after DHCP.  Do not write the
+	# RTC merely because ntpd has not started yet; wait for a real sync.
 	(	i=0
-		while [ $i -lt 300 ] && pidof ntpd >/dev/null 2>&1; do
-			i=$((i + 1))
-			sleep 1
+		while [ $i -lt 300 ]; do
+			if pidof ntpd >/dev/null 2>&1; then
+				while pidof ntpd >/dev/null 2>&1; do sleep 1; done
+				hwclock -w 2>/dev/null || true
+				exit 0
+			fi
+			i=$((i + 1)); sleep 1
 		done
-		hwclock -w 2>/dev/null || true
 	) &
 	;;
   stop) ;;

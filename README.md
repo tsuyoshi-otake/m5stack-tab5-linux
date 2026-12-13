@@ -116,6 +116,14 @@ Unzip the package and run, from the folder:
 .\flash-candidate.ps1 -Port COM13 -AllowCandidateWrite -StockReadback ..\tab5-stock.bin
 ```
 
+For an existing A/B-initialized board this is the update path: it preserves both
+configuration slots, Wi-Fi credentials and programs. Back up the 16 MiB flash
+and the boot drive first; do not publish either backup. `-WriteBoot`, a manual
+`boot.img` write, or the 16 MiB image replaces the boot configuration; the
+script also erases A/B selection after `-WriteBoot`. Use those only for a new
+installation or deliberate recovery. `-WhatIf` performs local checks only and
+never opens the serial port.
+
 Write with this script rather than calling esptool directly: it prints each artifact's SHA-256 and the kernel build it wrote (`Expect after boot: uname -v = …`), so the booted image can be reconciled against what was written. It checks the artifact sizes, writes the bootloader, partition table, boot shim, kernel, root filesystem and DTB, verifies them, and resets the board so Linux boots (pass `-NoReset` to leave it in download mode instead). The boot slots (`/boot` with your Wi-Fi settings and credentials) and the A/B metadata are kept by default; `-WriteBoot` writes `boot.img` and resets the A/B choice (needed the first time). It also checks the board twice: the artifact DTB's model must match `-Board` (default: the package's own board — Tab5 here), and it reads the DTB already in flash so writing a Tab5 image over a board that last ran Stamp-P4 stops unless you pass `-AllowBoardChange`. `-StockReadback` is optional: it makes the script check that the file is a 16 MiB dump with the SHA-256 `a260eda9…` of the author's unit, so pass `-ExpectedStockSha256 <hash>` with the hash of your own dump, or leave it out.
 
 The first install needs `-WriteBoot` so that the boot FAT image exists:
