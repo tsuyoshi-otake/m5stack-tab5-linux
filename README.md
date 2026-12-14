@@ -84,6 +84,8 @@ With network monitoring enabled, `bootsyncd` used **144 KiB** of the process poo
 
 These are median increases in the NOMMU process pool on Tab5 over three trials per operation. Opening a submenu or saving can require additional memory. See the [measurement procedure and test limits](linux/tests/nommu-working-set-2026-12-14.md).
 
+Tab5 limits root filesystem read-ahead and reserves 768 KiB of free kernel memory to reduce pipeline stalls under memory pressure. See the [two-board pipeline tests](linux/tests/pipeline-memory-2026-12-14.md).
+
 ---
 
 ## Quick Start

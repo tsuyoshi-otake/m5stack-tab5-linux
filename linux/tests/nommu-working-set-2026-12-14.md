@@ -48,7 +48,7 @@ The board-wide pool grew by 56 KiB during the soak. From the first baseline to t
 
 ### Transfer observation
 
-During the additional settings test, two invocations of `xxd -r -p … | gunzip` stalled on the released firmware while staging files over the serial console. Interrupting them reported `binfmt_flat` errno -4. Decoding and decompressing sequentially worked. This happened before launching the tested settings command. The cause remains undetermined.
+During the additional settings test, two invocations of `xxd -r -p … | gunzip` stalled on the released firmware while staging files over the serial console. Interrupting them reported `binfmt_flat` errno -4. Decoding and decompressing sequentially worked. This happened before launching the tested settings command. The [follow-up investigation](pipeline-memory-2026-12-14.md) reproduced the stall under kernel memory pressure and tested the boot settings on both boards.
 
 ## Verification
 
