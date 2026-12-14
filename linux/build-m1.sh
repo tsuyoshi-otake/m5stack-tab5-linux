@@ -2721,9 +2721,9 @@ if $network_profile; then
 fi
 if [[ "$board" == "tab5" ]]; then
 	# olddefconfig drops a line without a word when a dependency is
-	# missing, so the panel, its mmap on a kernel without an MMU (#15),
-	# the touch panel and the keyboard are checked in the result.
+	# missing. Check the allocator and board drivers in the result.
 	for expected in \
+		"CONFIG_SLUB_TINY=y" \
 		"CONFIG_FB_SIMPLE=y" \
 		"CONFIG_FB_PROVIDE_GET_FB_UNMAPPED_AREA=y" \
 		"CONFIG_TOUCHSCREEN_ST7123=y" \
