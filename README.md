@@ -70,6 +70,22 @@ Things that are different from the Stamp-P4 image:
 
 ---
 
+## Memory use in development
+
+The [current release](https://github.com/tsuyoshi-otake/m5stack-tab5-linux/releases/tag/v0.8.3) is **v0.8.3**. The changes below are on the development branch.
+
+With network monitoring enabled, `bootsyncd` used **144 KiB** of the process pool in a 30-minute on-board test, down from 900 KiB (756 KiB saved, about 84%). The idle loop runs in C. A shell handles each drive import and exits afterward. `m5-config` loads the editor, device menus and touch keyboard only when needed. Existing commands and settings are unchanged.
+
+| Operation | v0.8.3 | Development build | Saved |
+| --- | ---: | ---: | ---: |
+| `m5-config get` or `list` | 1,456 KiB | 604 KiB | 852 KiB |
+| `m5-config set` at validation | 1,456 KiB | 916 KiB | 540 KiB |
+| Opening the settings menu | 1,460 KiB | 1,056 KiB | 404 KiB |
+
+These are median increases in the NOMMU process pool on Tab5 over three trials per operation. Opening a submenu or saving can require additional memory. See the [measurement procedure and test limits](linux/tests/nommu-working-set-2026-12-14.md).
+
+---
+
 ## Quick Start
 
 ### 1. Back up the stock firmware
