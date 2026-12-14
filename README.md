@@ -14,7 +14,7 @@ This repository is the Tab5 port of [m5stamp-p4-c6-linux](https://github.com/tsu
 
 ## Status
 
-Checked on a Tab5 (ESP32-P4 rev v1.3, ST7121 panel). See the [v0.8.4 hardware checks](linux/tests/v0.8.4-hardware-validation-2026-12-14.md). See also the [v0.8.3 results](linux/tests/v0.8.3-hardware-validation-2026-12-14.md). The checks for the v0.8.2 release are in [`linux/tests/v0.8.2-hardware-validation-2026-12-09.md`](linux/tests/v0.8.2-hardware-validation-2026-12-09.md) (v0.8.1: [`v0.8.1-hardware-validation-2026-12-07.md`](linux/tests/v0.8.1-hardware-validation-2026-12-07.md), v0.8.0: [`v0.8.0-hardware-validation-2026-12-06.md`](linux/tests/v0.8.0-hardware-validation-2026-12-06.md), v0.7.1: [`v0.7.1-hardware-validation-2026-11-25.md`](linux/tests/v0.7.1-hardware-validation-2026-11-25.md), v0.7.0: [`v0.7.0-hardware-validation-2026-11-25.md`](linux/tests/v0.7.0-hardware-validation-2026-11-25.md), v0.6.0: [`v0.6.0-hardware-validation-2026-11-15.md`](linux/tests/v0.6.0-hardware-validation-2026-11-15.md)). Hardware that is not supported yet is listed in #38. Each row names the issue where the result is recorded:
+Checked on a Tab5 (ESP32-P4 rev v1.3, ST7121 panel). See the [v0.8.5 hardware checks](linux/tests/v0.8.5-hardware-validation-2026-12-14.md). See also the [v0.8.3 results](linux/tests/v0.8.3-hardware-validation-2026-12-14.md). The checks for the v0.8.2 release are in [`linux/tests/v0.8.2-hardware-validation-2026-12-09.md`](linux/tests/v0.8.2-hardware-validation-2026-12-09.md) (v0.8.1: [`v0.8.1-hardware-validation-2026-12-07.md`](linux/tests/v0.8.1-hardware-validation-2026-12-07.md), v0.8.0: [`v0.8.0-hardware-validation-2026-12-06.md`](linux/tests/v0.8.0-hardware-validation-2026-12-06.md), v0.7.1: [`v0.7.1-hardware-validation-2026-11-25.md`](linux/tests/v0.7.1-hardware-validation-2026-11-25.md), v0.7.0: [`v0.7.0-hardware-validation-2026-11-25.md`](linux/tests/v0.7.0-hardware-validation-2026-11-25.md), v0.6.0: [`v0.6.0-hardware-validation-2026-11-15.md`](linux/tests/v0.6.0-hardware-validation-2026-11-15.md)). Hardware that is not supported yet is listed in #38. Each row names the issue where the result is recorded:
 
 | Area | Result |
 | :--- | :--- |
@@ -72,7 +72,7 @@ Things that are different from the Stamp-P4 image:
 
 ## Memory use and pipeline performance
 
-The [current release](https://github.com/tsuyoshi-otake/m5stack-tab5-linux/releases/tag/v0.8.4) is **v0.8.4**. The command-line settings tool waits for a complete apply counter, even when it reads the file during an update.
+The [current release](https://github.com/tsuyoshi-otake/m5stack-tab5-linux/releases/tag/v0.8.5) is **v0.8.5**. It speeds up 23 common commands and settings reads and reports SDIO driver load failures correctly. On [hardware after reboot](linux/tests/v0.8.5-hardware-validation-2026-12-14.md), all 120 loaded pipeline checks passed with a median of 280 ms.
 
 With network monitoring enabled, `bootsyncd` used **144 KiB** of the process pool in a 30-minute on-board test, down from 900 KiB (756 KiB saved, about 84%). The idle loop runs in C. A shell handles each drive import and exits afterward. `m5-config` loads the editor, device menus and touch keyboard only when needed. Existing commands and settings are unchanged.
 
@@ -86,7 +86,7 @@ These measurements from the development builds show median increases in the NOMM
 
 Tab5 uses the small-memory SLUB allocator configuration and limits root filesystem read-ahead. With one CPU busy and 1,696 KiB of temporary files, the median time for a pipeline test fell from 6.18 s to 0.51 s over 12 runs with the same VM settings. After reboot, all 120 rounds passed with a median of 0.50 s. See the [load test and checksums](linux/tests/v0.8.4-hardware-validation-2026-12-14.md) and the [initial investigation](linux/tests/pipeline-memory-2026-12-14.md).
 
-**Development measurements on Tab5.** With one CPU busy and about 1.7 MiB of temporary files, compact BusyBox commands reduced median pipeline time from 530 ms to 280 ms across 120 checks per variant. Reading each settings file once reduced median `m5-config list` time from 1,555 ms to 190 ms over 12 trials per variant. These [RAM-based comparisons](linux/tests/exec-speed-2026-12-14.md) used v0.8.4 as the running system. The development image uses 152 KiB more flash for the root filesystem.
+**Paired measurements on Tab5.** With one CPU busy and about 1.7 MiB of temporary files, compact BusyBox commands reduced median pipeline time from 530 ms to 280 ms across 120 checks per variant. Reading each settings file once reduced median `m5-config list` time from 1,555 ms to 190 ms over 12 trials per variant. These [RAM-based comparisons](linux/tests/exec-speed-2026-12-14.md) used v0.8.4 as the running system. The v0.8.5 image uses 152 KiB more flash for the root filesystem.
 
 ---
 
@@ -143,8 +143,8 @@ and the expected C6 version before reinstalling Linux.
 
 Download the release package from [Releases](https://github.com/tsuyoshi-otake/m5stack-tab5-linux/releases):
 
-- **`m5stack-tab5-linux-smp-v0.8.4.zip`**: the partition binaries and `flash-candidate.ps1`.
-- **`m5stack-tab5-linux-smp-v0.8.4-16mb.bin.gz`**: the same as one 16 MiB image.
+- **`m5stack-tab5-linux-smp-v0.8.5.zip`**: the partition binaries and `flash-candidate.ps1`.
+- **`m5stack-tab5-linux-smp-v0.8.5-16mb.bin.gz`**: the same as one 16 MiB image.
 
 #### Option A: PowerShell script (recommended)
 
@@ -189,8 +189,8 @@ esptool.py --chip esp32p4 --port COM13 --baud 460800 \
 #### Option C — overwrite all 16 MiB, including settings
 
 ```bash
-gzip -d m5stack-tab5-linux-smp-v0.8.4-16mb.bin.gz
-esptool.py --chip esp32p4 --port COM13 --baud 460800 write_flash 0x0 m5stack-tab5-linux-smp-v0.8.4-16mb.bin
+gzip -d m5stack-tab5-linux-smp-v0.8.5-16mb.bin.gz
+esptool.py --chip esp32p4 --port COM13 --baud 460800 write_flash 0x0 m5stack-tab5-linux-smp-v0.8.5-16mb.bin
 ```
 
 This overwrites the whole flash, including the stock NVS and PHY data and any credentials from an earlier install.
@@ -357,7 +357,7 @@ ES_BOARD=tab5 bash linux/release-build.sh --vendor /path/to/out --profile m3-lab
 
 `release-build.sh` is the same wrapper the release workflow calls; it sets the three `NOMMU_*` variables that are the release settings of the user-pool allocator, then runs `linux/build-c68.sh`. This compiles the boot shim, the Linux 7.2 SMP kernel with the Tab5 device tree and patches, and the Buildroot root filesystem with BusyBox, Dropbear, MicroPython and the ESP-Hosted-NG driver. Without `ES_BOARD=tab5` the build is for the Stamp-P4.
 
-`linux/tools/package-release.py --board tab5 --build-output /path/to/out --boot-image /path/to/out/buildroot/images/boot.img --output release --version v0.8.4` makes the release files.
+`linux/tools/package-release.py --board tab5 --build-output /path/to/out --boot-image /path/to/out/buildroot/images/boot.img --output release --version v0.8.5` makes the release files.
 
 ---
 
