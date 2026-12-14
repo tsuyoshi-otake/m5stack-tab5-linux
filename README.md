@@ -86,6 +86,8 @@ These measurements from the development builds show median increases in the NOMM
 
 Tab5 uses the small-memory SLUB allocator configuration and limits root filesystem read-ahead. With one CPU busy and 1,696 KiB of temporary files, the median time for a pipeline test fell from 6.18 s to 0.51 s over 12 runs with the same VM settings. After reboot, all 120 rounds passed with a median of 0.50 s. See the [load test and checksums](linux/tests/v0.8.4-hardware-validation-2026-12-14.md) and the [initial investigation](linux/tests/pipeline-memory-2026-12-14.md).
 
+**Development measurements on Tab5.** With one CPU busy and about 1.7 MiB of temporary files, compact BusyBox commands reduced median pipeline time from 530 ms to 280 ms across 120 checks per variant. Reading each settings file once reduced median `m5-config list` time from 1,555 ms to 190 ms over 12 trials per variant. These [RAM-based comparisons](linux/tests/exec-speed-2026-12-14.md) used v0.8.4 as the running system. The development image uses 152 KiB more flash for the root filesystem.
+
 ---
 
 ## Quick Start
