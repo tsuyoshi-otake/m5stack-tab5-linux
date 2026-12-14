@@ -17,7 +17,12 @@ The [compact package](../buildroot-external/package/busybox-compact/compact.py) 
 
 The bFLT header figures exclude arguments, environment and allocation rounding. Starting a single external `sleep` increased the NOMMU pool by a median of 476 KiB with the original and 172 KiB with the candidate over three trials each. The trade-off is 152 KiB more space in the SquashFS image compared with v0.8.4. All 23 intended links changed and the other symlinks retained their targets.
 
-The SHA-256 of the tested root filesystem is `b1b1e120c05403c6f88f2c662e440b246f09e8589328654eb033009815332a6e`.
+The binaries came from the following verified development artifacts. The complete image has not been booted in this test.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Development ZIP | `cd32d8ae861346c3e0aca5129003e8d106a4a122b1d20330a13b910da45b2d41` |
+| `rootfs.squashfs` | `b1b1e120c05403c6f88f2c662e440b246f09e8589328654eb033009815332a6e` |
 
 ## Paired tests on the device
 
