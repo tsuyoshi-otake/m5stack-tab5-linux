@@ -1,0 +1,13 @@
+case,duplex_reads
+new-bulk-ap,0
+new-bulk-sta,0
+new-bulk-both,2473
+new-stress-ap,0
+new-stress-sta,0
+new-stress-both,3429
+newB-bulk-ap,0
+newB-bulk-sta,0
+newB-bulk-both,2002
+newB-stress-ap,0
+newB-stress-sta,0
+newB-stress-both,2574

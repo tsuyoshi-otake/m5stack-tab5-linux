@@ -1,0 +1,7 @@
+case,trim,softnet_dropped,rx_errors,rx_dropped,rx_missed_errors,rx_nohandler,rx_fifo_errors,rx_crc_errors,multicast,rx_packets,tx_packets,tx_errors
+fast-loss0,True,0,0,8,0,0,0,0,0,2632,31,0
+slow-loss0,False,0,0,8,0,0,0,0,0,2573,31,0
+slow-loss1,False,0,0,2,0,0,0,0,0,2601,34,0
+fast-loss1,True,0,0,10,0,0,0,0,0,2565,32,0
+fast-loss2,True,0,0,9,0,0,0,0,0,2242,30,0
+slow-loss2,False,0,0,11,0,0,0,0,0,4083,32,0
