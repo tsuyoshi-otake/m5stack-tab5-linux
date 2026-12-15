@@ -10,19 +10,18 @@ cannot starve daemon and init-script allocations out of the pool
 
 "user" is resolved at alloc time, which makes fork/exec inheritance
 free instead of needing a flag plus exec hooks: a task is user when
-its controlling tty is ttyGS1 (the askfirst console shell and every
-command it runs) or when its own comm or any ancestor's comm is
-"dropbear" (inetd spawns "dropbear -i" per session and that process
+its controlling tty is ttyGS1 or tty1 (the askfirst USB and Tab5 panel
+console shells, plus every command either runs) or when its own comm or an
+ancestor's comm is "dropbear" (inetd spawns "dropbear -i" per session and that process
 stays in the session's parent chain for its lifetime).  System tasks
 -- wpa_supplicant, udhcpc/udhcpd, inetd itself, * helpers,
 the boot sync scripts -- sit outside both trees and stay unmarked.
 
 The Tab5 panel console (tty1, the shell on the panel and the m5-config
-started from it) is in neither tree either and stays system class on
-purpose (GitHub issue #49): it is the local console and the settings
-menu's own screen.  Marked, the menu's helper execs would be refused at
-the same pressure as from ttyGS1, where on 2026-12-07 m5-config could
-not even open a field.
+started from it) has the same reserve classification as ttyGS1 (GitHub
+issue #49).  Its local console work must not consume the system reserve;
+scripts which deliberately launch system work can still use the explicit
+PR_SET_SYSTEM_WORK override.
 
 /sys/kernel/board gains user_reserve_contig and user_reserve_total
 (read/write, decimal bytes; defaults 1200 KiB and 2 MiB; writing 0/0
@@ -59,7 +58,7 @@ diff --git a/mm/nommu_userspace_pool.c b/mm/nommu_userspace_pool.c
  
  static struct gen_pool *user_pool;
  
-@@ -52,19 +56,160 @@
+@@ -52,19 +56,161 @@
  static atomic_long_t pool_alloc_fail;
  static atomic_long_t pool_fallback;
  
@@ -74,9 +73,9 @@ diff --git a/mm/nommu_userspace_pool.c b/mm/nommu_userspace_pool.c
 + * "user" classification for the #51 reserve model.  A task counts as
 + * user when
 + *
-+ *  - its controlling tty is ttyGS1: the askfirst console shell gets
-+ *    ttyGS1 as ctty and every command it runs inherits it across fork
-+ *    and exec, or
++ *  - its controlling tty is ttyGS1 or tty1: the askfirst USB and Tab5
++ *    panel console shells get their tty as ctty and every command they
++ *    run inherits it across fork and exec, or
 + *  - its own comm or any ancestor's comm is "dropbear": on this target
 + *    Dropbear runs only as the inetd-spawned "dropbear -i" session
 + *    process, which stays in the session's parent chain for its whole
@@ -100,7 +99,8 @@ diff --git a/mm/nommu_userspace_pool.c b/mm/nommu_userspace_pool.c
 +
 +	tty = get_current_tty();
 +	if (tty) {
-+		bool on_console = !strcmp(tty->name, "ttyGS1");
++		bool on_console = !strcmp(tty->name, "ttyGS1") ||
++			!strcmp(tty->name, "tty1");
 +
 +		tty_kref_put(tty);
 +		if (on_console)
@@ -220,7 +220,7 @@ diff --git a/mm/nommu_userspace_pool.c b/mm/nommu_userspace_pool.c
  	}
  	return (void *)va; /* 0 → NULL on failure, which is what we want */
  }
-@@ -158,10 +303,12 @@
+@@ -158,10 +304,12 @@
   * /sys/kernel/board/nommu_pool — one "key value" pair per line:
   * total, used and largest_free in bytes, the cumulative alloc_fail
   * (pool present but could not satisfy the allocation) and fallback
@@ -237,7 +237,7 @@ diff --git a/mm/nommu_userspace_pool.c b/mm/nommu_userspace_pool.c
   */
  static ssize_t nommu_pool_show(struct kobject *kobj,
  			       struct kobj_attribute *attr, char *buf)
-@@ -198,10 +345,18 @@
+@@ -198,10 +346,18 @@
  	}
  	len = sysfs_emit(buf,
  			 "total %lu\nused %lu\nlargest_free %lu\n"
@@ -258,7 +258,7 @@ diff --git a/mm/nommu_userspace_pool.c b/mm/nommu_userspace_pool.c
  	for (i = 0; i < pool_count; i++)
  		len += sysfs_emit_at(buf, len, "region%d %pa %zu\n",
  				     i, &pool_phys[i], pool_size[i]);
-@@ -209,6 +364,83 @@
+@@ -209,6 +365,83 @@
  }
  static struct kobj_attribute nommu_pool_attr = __ATTR_RO(nommu_pool);
  
@@ -342,7 +342,7 @@ diff --git a/mm/nommu_userspace_pool.c b/mm/nommu_userspace_pool.c
  static int __init nommu_pool_sysfs_init(void)
  {
  	struct kobject *kobj;
-@@ -224,6 +456,9 @@
+@@ -224,6 +457,9 @@
  		kobject_put(kobj);
  		return r;
  	}

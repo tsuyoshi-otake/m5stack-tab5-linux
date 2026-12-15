@@ -91,7 +91,7 @@ diff --git a/mm/nommu_userspace_pool.c b/mm/nommu_userspace_pool.c
   */
  static bool nommu_task_is_user(void)
  {
-@@ -91,6 +98,9 @@
+@@ -91,5 +98,8 @@
  	if (current->flags & PF_KTHREAD)
  		return false;
  
@@ -100,4 +100,3 @@ diff --git a/mm/nommu_userspace_pool.c b/mm/nommu_userspace_pool.c
 +
  	tty = get_current_tty();
  	if (tty) {
- 		bool on_console = !strcmp(tty->name, "ttyGS1");
