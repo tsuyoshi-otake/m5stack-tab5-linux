@@ -99,8 +99,8 @@ diff --git a/mm/nommu_userspace_pool.c b/mm/nommu_userspace_pool.c
 +
 +	tty = get_current_tty();
 +	if (tty) {
-+		bool on_console = !strcmp(tty->name, "ttyGS1") ||
-+			!strcmp(tty->name, "tty1");
++		bool on_console = !strcmp(tty->name, "ttyGS1");
++		on_console = on_console || !strcmp(tty->name, "tty1");
 +
 +		tty_kref_put(tty);
 +		if (on_console)

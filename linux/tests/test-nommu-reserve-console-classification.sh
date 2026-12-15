@@ -5,7 +5,6 @@ patches=$(cd linux/kernel-patches && pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 cd "$tmp"
-git init -q
 mkdir mm
 pool=mm/nommu_userspace_pool.c
 awk '
@@ -13,7 +12,7 @@ awk '
   copy && /^[ +]/ {print substr($0,2)}
 ' "$patches/0090-nommu-user-reserve.patch" > "$pool"
 sed -n '/^diff --git a\/mm\/nommu_userspace_pool.c/,$p' \
-	"$patches/0091-nommu-user-sysmark.patch" | git apply -
+	"$patches/0091-nommu-user-sysmark.patch" | patch -p1 --batch --fuzz=0
 cat > check.c <<'EOF'
 #include <assert.h>
 #include <stdbool.h>
