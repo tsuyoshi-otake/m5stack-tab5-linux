@@ -202,12 +202,16 @@ lp_core_start() {
 tune_exec_memory() {
 	min_free=1024
 	if [ -e /etc/board/default-hostname ]; then
+		# With 3341 managed pages, min/low/high become 160/240/320
+		# instead of 192/240/288. Wake kswapd at the same 960 KiB
+		# and give it 320 KiB to catch up during the first brd fill.
+		# Keep the old reserve if the wider gap is unavailable.
 		min_free=768
-		# On the smaller Tab5 kernel heap, an ext2 write can dirty
-		# cache pages and allocate brd backing pages in the same burst.
-		# Start writeback sooner, keeping the existing network reserve.
-		echo 5 2>/dev/null > /proc/sys/vm/dirty_background_ratio || true
-		echo 10 2>/dev/null > /proc/sys/vm/dirty_ratio || true
+		scale=/proc/sys/vm/watermark_scale_factor
+		if [ -w "$scale" ] && [ -w /proc/sys/vm/min_free_kbytes ] &&
+		   echo 240 2>/dev/null > "$scale"; then
+			min_free=640
+		fi
 		if [ -r /proc/self/mountinfo ]; then
 			while read -r _ _ dev _ target options; do
 				[ "$target" = / ] || continue
