@@ -1,0 +1,4 @@
+case,pings_of_10,ssh1_ms,ssh2_ms,ssh3_ms,ssh4_ms,log_errors
+release0,10,359,156,156,157,0
+release1,10,203,171,156,156,0
+release2,10,204,172,156,156,0

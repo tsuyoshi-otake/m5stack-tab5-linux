@@ -1,0 +1,10 @@
+case,first_ms,median_ms,p95_ms,max_ms,alloc_fail,system_alloc_fail,oom_kill,user_denied,fallback,pgscan_direct,allocstall_normal
+before0,270,270.0,370,430,0,0,0,0,0,0,0
+before1,270,270.0,370,390,0,0,0,0,0,0,0
+before2,260,270.0,360,380,0,0,0,0,0,0,0
+after0,290,280.0,360,400,0,0,0,0,0,0,0
+after1,260,270.0,380,390,0,0,0,0,0,0,0
+after2,280,275.0,360,390,0,0,0,0,0,0,0
+release0,530,420.0,540,590,0,0,0,0,0,0,0
+release1,880,420.0,530,880,0,0,0,0,0,0,0
+release2,670,410.0,600,770,0,0,0,0,0,0,0

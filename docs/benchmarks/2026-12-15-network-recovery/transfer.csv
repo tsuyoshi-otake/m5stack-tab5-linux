@@ -1,0 +1,4 @@
+case,combined_KiB,window_s,combined_KiB_s,tcp_retrans,tcp_out,rx_drop,tx_err,rx_err,mmc_irq,cpu_percent
+release0,20480,85.04,240.8,1,11499,0,0,0,221493,80.4
+release1,20480,85.02,240.9,0,11194,0,0,0,217247,81.5
+release2,20480,87.17,234.9,1,11220,0,0,0,212970,80.6
