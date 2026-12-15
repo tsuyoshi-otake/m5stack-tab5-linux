@@ -14,7 +14,7 @@ This repository is the Tab5 port of [m5stamp-p4-c6-linux](https://github.com/tsu
 
 ## Status
 
-Checked on a Tab5 (ESP32-P4 rev v1.3, ST7121 panel). See the [v0.8.7 hardware checks](linux/tests/v0.8.7-hardware-validation-2026-12-15.md). See also the [v0.8.6 results](linux/tests/v0.8.6-hardware-validation-2026-12-14.md) and [v0.8.3 results](linux/tests/v0.8.3-hardware-validation-2026-12-14.md). The checks for the v0.8.2 release are in [`linux/tests/v0.8.2-hardware-validation-2026-12-09.md`](linux/tests/v0.8.2-hardware-validation-2026-12-09.md) (v0.8.1: [`v0.8.1-hardware-validation-2026-12-07.md`](linux/tests/v0.8.1-hardware-validation-2026-12-07.md), v0.8.0: [`v0.8.0-hardware-validation-2026-12-06.md`](linux/tests/v0.8.0-hardware-validation-2026-12-06.md), v0.7.1: [`v0.7.1-hardware-validation-2026-11-25.md`](linux/tests/v0.7.1-hardware-validation-2026-11-25.md), v0.7.0: [`v0.7.0-hardware-validation-2026-11-25.md`](linux/tests/v0.7.0-hardware-validation-2026-11-25.md), v0.6.0: [`v0.6.0-hardware-validation-2026-11-15.md`](linux/tests/v0.6.0-hardware-validation-2026-11-15.md)). Hardware that is not supported yet is listed in #38. Each row names the issue where the result is recorded:
+Checked on a Tab5 (ESP32-P4 rev v1.3, ST7121 panel). See the [v0.8.8 hardware checks](linux/tests/v0.8.8-hardware-validation-2026-12-15.md). See also the [v0.8.7 results](linux/tests/v0.8.7-hardware-validation-2026-12-15.md), [v0.8.6 results](linux/tests/v0.8.6-hardware-validation-2026-12-14.md) and [v0.8.3 results](linux/tests/v0.8.3-hardware-validation-2026-12-14.md). The checks for the v0.8.2 release are in [`linux/tests/v0.8.2-hardware-validation-2026-12-09.md`](linux/tests/v0.8.2-hardware-validation-2026-12-09.md) (v0.8.1: [`v0.8.1-hardware-validation-2026-12-07.md`](linux/tests/v0.8.1-hardware-validation-2026-12-07.md), v0.8.0: [`v0.8.0-hardware-validation-2026-12-06.md`](linux/tests/v0.8.0-hardware-validation-2026-12-06.md), v0.7.1: [`v0.7.1-hardware-validation-2026-11-25.md`](linux/tests/v0.7.1-hardware-validation-2026-11-25.md), v0.7.0: [`v0.7.0-hardware-validation-2026-11-25.md`](linux/tests/v0.7.0-hardware-validation-2026-11-25.md), v0.6.0: [`v0.6.0-hardware-validation-2026-11-15.md`](linux/tests/v0.6.0-hardware-validation-2026-11-15.md)). Hardware that is not supported yet is listed in #38. Each row names the issue where the result is recorded:
 
 | Area | Result |
 | :--- | :--- |
@@ -72,9 +72,9 @@ Things that are different from the Stamp-P4 image:
 
 ## Memory use and pipeline performance
 
-The [current release](https://github.com/tsuyoshi-otake/m5stack-tab5-linux/releases/tag/v0.8.7) is **v0.8.7**. It reads fewer SDIO register bytes under light traffic, returns to the full sequence during bulk transfers in both directions and uses smaller executables for `nc` and `timeout`. The combined executable and stack budget for one instance of each dropped to 285 KiB before allocator rounding.
+The [current release](https://github.com/tsuyoshi-otake/m5stack-tab5-linux/releases/tag/v0.8.8) is **v0.8.8**. It uses 32 KiB SquashFS blocks and reuses the last decoded block to reduce repeated flash reads at program startup. A small native helper applies and checks the configured Wi-Fi transmit power limit on reconnect. The root filesystem grew by 240 KiB.
 
-With one CPU busy and 1,696 KiB of temporary files, the Tab5 median stayed at 270 ms on the usual access point. P95 fell from 380 ms to 360–370 ms over three sets of 120 checks. With 3 MiB transfers in both directions, P95 fell from 530 ms to 480–510 ms. The first round of one longer test took 1.59 s. The [remaining latency issue](https://github.com/tsuyoshi-otake/m5stack-tab5-linux/issues/88) tracks that workload. The root filesystem grew by 76 KiB. See the [hardware checks](linux/tests/v0.8.7-hardware-validation-2026-12-15.md) and [measurements](docs/benchmarks/2026-12-15/README.md).
+With one CPU busy, temporary files and 2.5 MiB of traffic each way, the slowest first pipeline check across ten traced sets fell from 1.99 s to 0.60 s. The usual access point median and P95 stayed at 270 and 370 ms. During 10 MiB transfers each way, the maximum fell from 1,960 to 610 ms and P95 rose from 520 to 530 ms. A separate forced power update overlapped a 1.03 s round. [Issue 88](https://github.com/tsuyoshi-otake/m5stack-tab5-linux/issues/88) tracks the remaining variation. One additional transfer stalled and recovered after a Stamp-P4 restart. See [the open investigation](https://github.com/tsuyoshi-otake/m5stamp-p4-c6-linux/issues/102), [hardware checks](linux/tests/v0.8.8-hardware-validation-2026-12-15.md) and [measurements](docs/benchmarks/2026-12-15-issue-88/README.md).
 
 With network monitoring enabled, `bootsyncd` used **144 KiB** of the process pool in a 30-minute on-board test, down from 900 KiB (756 KiB saved, about 84%). The idle loop runs in C. A shell handles each drive import and exits afterward. `m5-config` loads the editor, device menus and touch keyboard only when needed. Existing commands and settings are unchanged.
 
@@ -160,8 +160,8 @@ and the expected C6 version before reinstalling Linux.
 
 Download the release package from [Releases](https://github.com/tsuyoshi-otake/m5stack-tab5-linux/releases):
 
-- **`m5stack-tab5-linux-smp-v0.8.7.zip`**: the partition binaries and `flash-candidate.ps1`.
-- **`m5stack-tab5-linux-smp-v0.8.7-16mb.bin.gz`**: the same as one 16 MiB image.
+- **`m5stack-tab5-linux-smp-v0.8.8.zip`**: the partition binaries and `flash-candidate.ps1`.
+- **`m5stack-tab5-linux-smp-v0.8.8-16mb.bin.gz`**: the same as one 16 MiB image.
 
 #### Option A: PowerShell script (recommended)
 
@@ -206,8 +206,8 @@ esptool.py --chip esp32p4 --port COM13 --baud 460800 \
 #### Option C — overwrite all 16 MiB, including settings
 
 ```bash
-gzip -d m5stack-tab5-linux-smp-v0.8.7-16mb.bin.gz
-esptool.py --chip esp32p4 --port COM13 --baud 460800 write_flash 0x0 m5stack-tab5-linux-smp-v0.8.7-16mb.bin
+gzip -d m5stack-tab5-linux-smp-v0.8.8-16mb.bin.gz
+esptool.py --chip esp32p4 --port COM13 --baud 460800 write_flash 0x0 m5stack-tab5-linux-smp-v0.8.8-16mb.bin
 ```
 
 This overwrites the whole flash, including the stock NVS and PHY data and any credentials from an earlier install.
@@ -374,7 +374,7 @@ ES_BOARD=tab5 bash linux/release-build.sh --vendor /path/to/out --profile m3-lab
 
 `release-build.sh` is the same wrapper the release workflow calls; it sets the three `NOMMU_*` variables that are the release settings of the user-pool allocator, then runs `linux/build-c68.sh`. This compiles the boot shim, the Linux 7.2 SMP kernel with the Tab5 device tree and patches, and the Buildroot root filesystem with BusyBox, Dropbear, MicroPython and the ESP-Hosted-NG driver. Without `ES_BOARD=tab5` the build is for the Stamp-P4.
 
-`linux/tools/package-release.py --board tab5 --build-output /path/to/out --boot-image /path/to/out/buildroot/images/boot.img --output release --version v0.8.7` makes the release files.
+`linux/tools/package-release.py --board tab5 --build-output /path/to/out --boot-image /path/to/out/buildroot/images/boot.img --output release --version v0.8.8` makes the release files.
 
 ---
 
