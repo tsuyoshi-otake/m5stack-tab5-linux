@@ -1,0 +1,85 @@
+Subject: [PATCH] fbdev: use page offsets for Tab5 NOMMU mappings
+
+For espressif,flush-cache framebuffers use the same byte address when
+reserving the area and when validating a new or shared mapping. Restrict
+it to the real scanout buffer, not an allocation rounded up to a page.
+Keep the default path for other fbdev clients.
+
+--- /dev/null
++++ b/drivers/video/fbdev/esp32p4-fb-area.h
+@@ -0,0 +1,26 @@
++/* SPDX-License-Identifier: GPL-2.0 */
++#ifndef _ESP32P4_FB_AREA_H
++#define _ESP32P4_FB_AREA_H
++
++/* The NOMMU core passes a page number. The panel base itself is only
++ * cache-line aligned. Shared subregions can bypass get_unmapped_area;
++ * check the same bounds a second time at fb_mmap.
++ */
++static inline unsigned long esp32p4_fb_area(struct fb_info *info,
++					    unsigned long pgoff,
++					    unsigned long len)
++{
++	unsigned long base = (unsigned long)info->screen_base;
++	unsigned long size = info->fix.smem_len;
++	unsigned long off;
++
++	/* Bound in pages before shifting on RV32. len is page rounded. */
++	if (!len || pgoff > (size >> PAGE_SHIFT) || base > ~0UL - size)
++		return -EINVAL;
++	off = pgoff << PAGE_SHIFT;
++	if (len > size - off)
++		return -EINVAL;
++	return base + off;
++}
++
++#endif
+--- a/drivers/video/fbdev/core/fb_chrdev.c
++++ b/drivers/video/fbdev/core/fb_chrdev.c
+@@ -4,6 +4,10 @@
+ #include <linux/console.h>
+ #include <linux/fb.h>
+ #include <linux/major.h>
++#include <linux/of.h>
++#include <linux/mm.h>
++
++#include "../esp32p4-fb-area.h"
+ 
+ #include "fb_internal.h"
+ #include "fbcon.h"
+@@ -390,6 +394,10 @@
+ 	struct fb_info * const info = filp->private_data;
+ 	unsigned long fb_size = PAGE_ALIGN(info->fix.smem_len);
+ 
++	if (info->device &&
++	    of_property_read_bool(info->device->of_node, "espressif,flush-cache"))
++		return esp32p4_fb_area(info, pgoff, len);
++
+ 	if (pgoff > fb_size || len > fb_size - pgoff)
+ 		return -EINVAL;
+ 
+--- a/drivers/video/fbdev/simplefb.c
++++ b/drivers/video/fbdev/simplefb.c
+@@ -31,6 +31,8 @@
+ #include <linux/regulator/consumer.h>
+ #include <linux/spinlock.h>
+ #include <linux/workqueue.h>
++
++#include "esp32p4-fb-area.h"
+ 
+ static const struct fb_fix_screeninfo simplefb_fix = {
+ 	.id		= "simple",
+@@ -299,10 +301,9 @@
+ 				struct vm_area_struct *vma)
+ {
+ 	unsigned long len = vma->vm_end - vma->vm_start;
+-
+-	if (vma->vm_pgoff ||
+-	    vma->vm_start != (unsigned long)info->screen_base ||
+-	    len > PAGE_ALIGN(info->fix.smem_len))
++	unsigned long addr = esp32p4_fb_area(info, vma->vm_pgoff, len);
++
++	if (IS_ERR_VALUE(addr) || vma->vm_start != addr)
+ 		return -EINVAL;
+ 
+ 	vm_flags_set(vma, VM_IO | VM_PFNMAP | VM_DONTEXPAND | VM_DONTDUMP);

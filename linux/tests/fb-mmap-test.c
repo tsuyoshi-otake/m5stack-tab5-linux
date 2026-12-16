@@ -57,7 +57,61 @@ static void fill_band(uint16_t *fb, unsigned int stride_px,
 			fb[y * stride_px + x] = rgb565;
 }
 
-int main(void)
+/* NOMMU returns the actual scanout address. Map each range separately so
+ * the test covers get_unmapped_area, not just the subset of a live mapping.
+ * --pages-only touches one pixel briefly and restores it before returning.
+ */
+static int check_pages(int fd, unsigned long size, struct fb_var_screeninfo *var)
+{
+	unsigned long page = getpagesize(), base, i;
+	unsigned long offsets[] = { 0, page, size - page };
+	const int prot = PROT_READ | PROT_WRITE;
+	volatile uint16_t *p;
+	uint16_t saved, marker;
+	int ok, arg = 0;
+
+	if (size < 3 * page || size % page || var->bits_per_pixel != 16)
+		return 1;
+	p = mmap(NULL, size, prot, MAP_SHARED, fd, 0);
+	if (p == MAP_FAILED)
+		return 1;
+	base = (unsigned long)p;
+	saved = p[page / 2];
+	marker = saved ^ 0x0020;
+	if (munmap((void *)p, size))
+		return 1;
+	for (i = 0; i < 3; ++i) {
+		p = mmap(NULL, page, prot, MAP_SHARED, fd, offsets[i]);
+		if (p == MAP_FAILED || (unsigned long)p != base + offsets[i])
+			return 1;
+		if (munmap((void *)p, page))
+			return 1;
+	}
+	if (mmap(NULL, page, prot, MAP_SHARED, fd, size) != MAP_FAILED ||
+	    mmap(NULL, 2 * page, prot, MAP_SHARED, fd, size - page) != MAP_FAILED ||
+	    mmap(NULL, 0, prot, MAP_SHARED, fd, 0) != MAP_FAILED ||
+	    mmap(NULL, page, prot, MAP_SHARED, fd, 1) != MAP_FAILED)
+		return 1;
+	p = mmap(NULL, page, prot, MAP_SHARED, fd, page);
+	if (p == MAP_FAILED || (unsigned long)p != base + page || p[0] != saved)
+		return 1;
+	p[0] = marker;
+	if (munmap((void *)p, page))
+		return 1;
+	p = mmap(NULL, size, prot, MAP_SHARED, fd, 0);
+	if (p == MAP_FAILED)
+		return 1;
+	ok = p[page / 2] == marker;
+	p[page / 2] = saved;
+	if (ioctl(fd, FBIOPAN_DISPLAY, var) ||
+	    ioctl(fd, FBIO_WAITFORVSYNC, &arg))
+		ok = 0;
+	if (munmap((void *)p, size))
+		return 1;
+	return !ok;
+}
+
+int main(int argc, char **argv)
 {
 	struct fb_fix_screeninfo fix;
 	struct fb_var_screeninfo var;
@@ -77,6 +131,15 @@ int main(void)
 	}
 	printf("fb0: %ux%u stride %u len %u\n", var.xres, var.yres,
 	       fix.line_length, fix.smem_len);
+
+	if (argc == 2 && !strcmp(argv[1], "--pages-only")) {
+		int rc = check_pages(fd, fix.smem_len, &var);
+
+		close(fd);
+		printf("%s: framebuffer pages, bounds, readback and flush\n",
+		       rc ? "FAIL" : "PASS");
+		return rc;
+	}
 
 	fb = mmap(NULL, fix.smem_len, PROT_READ | PROT_WRITE, MAP_SHARED,
 		  fd, 0);

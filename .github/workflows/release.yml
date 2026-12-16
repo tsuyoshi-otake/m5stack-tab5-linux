@@ -60,6 +60,16 @@ jobs:
           export IDF_TOOLS_PATH=$RUNNER_TEMP/idf-tools IDF_PATH=$PWD/vendor/esp-idf
           . "$IDF_PATH/export.sh"
           LEGAL_INFO=1 bash linux/release-build.sh --vendor "$RUNNER_TEMP/out" --profile m3-lab
+      # A separate test artifact, never part of the flash or release files.
+      - name: Build the framebuffer acceptance test
+        run: |
+          "$RUNNER_TEMP/out/buildroot/host/bin/riscv32-buildroot-linux-uclibc-gcc" \
+            -Os -fPIC -Wl,-elf2flt=-r -static -o fb-mmap-test linux/tests/fb-mmap-test.c
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tab5-fb-mmap-test
+          path: fb-mmap-test
+          if-no-files-found: error
       - name: Package
         run: |
           VERSION="$BUILD_VERSION"
