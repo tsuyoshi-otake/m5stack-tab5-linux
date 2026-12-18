@@ -53,6 +53,14 @@ If `wlan0 did not appear`, the SDIO link to the C6 failed (check the C6
 firmware and the `ES_SDIO_*` lines). If `wifi_mode=sta` is set in `config.txt`,
 or `wpa_supplicant.conf` has no `mode=2`, the board starts as a station instead.
 
+**An existing SoftAP client stops responding while the PC joins.**
+If the AP has two distinct leases and stays `AP_ACTIVE`, check whether
+a paired BLE keyboard is out of range. [Issue #100](https://github.com/tsuyoshi-otake/m5stack-tab5-linux/issues/100)
+traced packet loss on this setup to the time the C6 spent scanning for
+the keyboard. The updated `ble-kbd` uses shorter passive scans and
+keeps automatic reconnect enabled. An infrequently advertising keyboard
+may take longer to reconnect. See the [two-client test](benchmarks/2026-12-18-tab5-softap/README.md).
+
 **Station mode does not connect.** Check `wpa_supplicant.conf` on the USB drive
 (PSK of 8-63 characters, correct SSID). If `wpa_supplicant` rejects the file the
 board falls back to the built-in AP configuration (SSID `m5`, passphrase
