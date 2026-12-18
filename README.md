@@ -14,7 +14,7 @@ This repository is the Tab5 port of [m5stamp-p4-c6-linux](https://github.com/tsu
 
 ## Status
 
-Checked on a Tab5 (ESP32-P4 rev v1.3, ST7121 panel). See the [v0.8.12 hardware checks](linux/tests/v0.8.12-hardware-validation-2026-12-18.md). See also the [v0.8.8 results](linux/tests/v0.8.8-hardware-validation-2026-12-15.md), [v0.8.7 results](linux/tests/v0.8.7-hardware-validation-2026-12-15.md), [v0.8.6 results](linux/tests/v0.8.6-hardware-validation-2026-12-14.md) and [v0.8.3 results](linux/tests/v0.8.3-hardware-validation-2026-12-14.md). The checks for the v0.8.2 release are in [`linux/tests/v0.8.2-hardware-validation-2026-12-09.md`](linux/tests/v0.8.2-hardware-validation-2026-12-09.md) (v0.8.1: [`v0.8.1-hardware-validation-2026-12-07.md`](linux/tests/v0.8.1-hardware-validation-2026-12-07.md), v0.8.0: [`v0.8.0-hardware-validation-2026-12-06.md`](linux/tests/v0.8.0-hardware-validation-2026-12-06.md), v0.7.1: [`v0.7.1-hardware-validation-2026-11-25.md`](linux/tests/v0.7.1-hardware-validation-2026-11-25.md), v0.7.0: [`v0.7.0-hardware-validation-2026-11-25.md`](linux/tests/v0.7.0-hardware-validation-2026-11-25.md), v0.6.0: [`v0.6.0-hardware-validation-2026-11-15.md`](linux/tests/v0.6.0-hardware-validation-2026-11-15.md)). Hardware that is not supported yet is listed in #38. Each row names the issue where the result is recorded:
+Checked on a Tab5 (ESP32-P4 rev v1.3, ST7121 panel). See the [v0.8.13 hardware checks](linux/tests/v0.8.13-hardware-validation-2026-12-19.md). See also the [v0.8.8 results](linux/tests/v0.8.8-hardware-validation-2026-12-15.md), [v0.8.7 results](linux/tests/v0.8.7-hardware-validation-2026-12-15.md), [v0.8.6 results](linux/tests/v0.8.6-hardware-validation-2026-12-14.md) and [v0.8.3 results](linux/tests/v0.8.3-hardware-validation-2026-12-14.md). The checks for the v0.8.2 release are in [`linux/tests/v0.8.2-hardware-validation-2026-12-09.md`](linux/tests/v0.8.2-hardware-validation-2026-12-09.md) (v0.8.1: [`v0.8.1-hardware-validation-2026-12-07.md`](linux/tests/v0.8.1-hardware-validation-2026-12-07.md), v0.8.0: [`v0.8.0-hardware-validation-2026-12-06.md`](linux/tests/v0.8.0-hardware-validation-2026-12-06.md), v0.7.1: [`v0.7.1-hardware-validation-2026-11-25.md`](linux/tests/v0.7.1-hardware-validation-2026-11-25.md), v0.7.0: [`v0.7.0-hardware-validation-2026-11-25.md`](linux/tests/v0.7.0-hardware-validation-2026-11-25.md), v0.6.0: [`v0.6.0-hardware-validation-2026-11-15.md`](linux/tests/v0.6.0-hardware-validation-2026-11-15.md)). Hardware that is not supported yet is listed in #38. Each row names the issue where the result is recorded:
 
 | Area | Result |
 | :--- | :--- |
@@ -72,7 +72,9 @@ Things that are different from the Stamp-P4 image:
 
 ## Memory use and pipeline performance
 
-The [current release](https://github.com/tsuyoshi-otake/m5stack-tab5-linux/releases/tag/v0.8.12) is **v0.8.12**. When a paired BLE keyboard is out of range, `ble-kbd` now gives Wi-Fi more radio time by shortening passive reconnect scans. In [two-client SoftAP tests](docs/benchmarks/2026-12-18-tab5-softap/README.md), an existing TCP connection stayed up through DHCP recovery and a second client joining and leaving. [Two isolated ping losses](https://github.com/tsuyoshi-otake/m5stack-tab5-linux/issues/103) remain under investigation. A keyboard that advertises infrequently may take longer to reconnect.
+The [current release](https://github.com/tsuyoshi-otake/m5stack-tab5-linux/releases/tag/v0.8.13) is **v0.8.13**. New Tab5 configurations use a smaller SoftAP subnet to reduce discovery traffic when a PC joins ([#103](https://github.com/tsuyoshi-otake/m5stack-tab5-linux/issues/103)). In [three two-client runs](docs/benchmarks/2026-12-18-tab5-softap-arp/README.md), all 3,217 pings and 305 TCP echoes succeeded. The DHCP pool is unchanged. Existing settings without `wifi_ap_prefix` keep `/24`. See [how to switch to `/27`](#6-change-the-configuration).
+
+A paired BLE keyboard still reconnects automatically. The short passive scan window leaves more radio time for Wi-Fi. A keyboard that advertises infrequently may take longer to reconnect.
 
 Saving a country change and `wifi_txpower=auto` together now releases the previous power limit. If the driver rejects the request, the network service remembers to retry. A numeric limit is checked again after a country change, even on the same interface. Removing the power setting restores the Tab5 default of 11 dBm. Setting it to `auto` explicitly removes that cap.
 
@@ -84,7 +86,7 @@ Tab5 accepts wake pins GPIO0–7 (`wake_gpio_mask=0x00ff`). Reserve GPIO0/1 for 
 
 The wake report uses `skipped=temp_range` for an unrepresentable temperature and `skipped=lp_unavailable` for an unavailable LP wake program. In MicroPython, `lpcore.read(address, 0)` returns empty bytes.
 
-See the [hardware checks](linux/tests/v0.8.12-hardware-validation-2026-12-18.md) and the [previous network measurements](docs/benchmarks/2026-12-15-network-recovery/README.md).
+See the [hardware checks](linux/tests/v0.8.13-hardware-validation-2026-12-19.md) and the [previous network measurements](docs/benchmarks/2026-12-15-network-recovery/README.md).
 
 With network monitoring enabled, `bootsyncd` used **144 KiB** of the process pool in a 30-minute on-board test, down from 900 KiB (756 KiB saved, about 84%). The idle loop runs in C. A shell handles each drive import and exits afterward. `m5-config` loads the editor, device menus and touch keyboard only when needed. Existing commands and settings are unchanged.
 
@@ -170,8 +172,8 @@ and the expected C6 version before reinstalling Linux.
 
 Download the release package from [Releases](https://github.com/tsuyoshi-otake/m5stack-tab5-linux/releases):
 
-- **`m5stack-tab5-linux-smp-v0.8.12.zip`**: the partition binaries and `flash-candidate.ps1`.
-- **`m5stack-tab5-linux-smp-v0.8.12-16mb.bin.gz`**: the same as one 16 MiB image.
+- **`m5stack-tab5-linux-smp-v0.8.13.zip`**: the partition binaries and `flash-candidate.ps1`.
+- **`m5stack-tab5-linux-smp-v0.8.13-16mb.bin.gz`**: the same as one 16 MiB image.
 
 #### Option A: PowerShell script (recommended)
 
@@ -216,8 +218,8 @@ esptool.py --chip esp32p4 --port COM13 --baud 460800 \
 #### Option C — overwrite all 16 MiB, including settings
 
 ```bash
-gzip -d m5stack-tab5-linux-smp-v0.8.12-16mb.bin.gz
-esptool.py --chip esp32p4 --port COM13 --baud 460800 write_flash 0x0 m5stack-tab5-linux-smp-v0.8.12-16mb.bin
+gzip -d m5stack-tab5-linux-smp-v0.8.13-16mb.bin.gz
+esptool.py --chip esp32p4 --port COM13 --baud 460800 write_flash 0x0 m5stack-tab5-linux-smp-v0.8.13-16mb.bin
 ```
 
 This overwrites the whole flash, including the stock NVS and PHY data and any credentials from an earlier install.
@@ -307,7 +309,7 @@ ext_ant_en=1      # select the external MMCX antenna (0 = internal antenna)
 
 `charger=auto|on|off` drives the battery charger's enable line (expander 0x44 P7; also in `m5-config`, Power menu). `auto`, the default, charges only when a battery pack is found at boot: on a Tab5 without a pack the charger otherwise keeps lifting the empty pack node to 8.4 V and the radio chip is power-on reset every few seconds, taking Wi-Fi and Bluetooth down each time ([measurements](linux/tab5/charger-no-pack.md)). Set `charger=on` once for a pack that was drained until its protection circuit cut it off: such a pack reads as "no pack" until a charger wakes it. Only the no-pack side is measured; no pack was available.
 
-New Tab5 configurations generated after v0.8.12 include `wifi_ap_prefix=27`. This setting limits the SoftAP subnet to `192.168.4.0/27` (mask `255.255.255.224`). Use it if a joining PC probes the whole subnet and slows down another station ([#103](https://github.com/tsuyoshi-otake/m5stack-tab5-linux/issues/103)). The gateway and DNS stay at `.1` and DHCP still offers `.2` through `.20`. Static clients must use the same mask and a unique address in `.21` through `.30`. Existing configurations without this key keep `/24`. Set `wifi_ap_prefix=24` if you need higher addresses. Changing the prefix restarts a running SoftAP and disconnects SSH. Run `m5-config set wifi_ap_prefix 27` from the console, then reconnect clients to renew their leases. Station mode ignores this setting.
+New Tab5 configurations include `wifi_ap_prefix=27`. This setting limits the SoftAP subnet to `192.168.4.0/27` (mask `255.255.255.224`). Use it if a joining PC probes the whole subnet and slows down another station ([#103](https://github.com/tsuyoshi-otake/m5stack-tab5-linux/issues/103)). The gateway and DNS stay at `.1` and DHCP still offers `.2` through `.20`. Static clients must use the same mask and a unique address in `.21` through `.30`. Existing configurations without this key keep `/24`. Set `wifi_ap_prefix=24` if you need higher addresses. Changing the prefix restarts a running SoftAP and disconnects SSH. Run `m5-config set wifi_ap_prefix 27` from the console, then reconnect clients to renew their leases. Station mode ignores this setting.
 
 `wifi_txpower=8–20|auto` caps the radio chip's Wi-Fi transmit power in dBm (#55; also `m5-config set wifi_txpower`). The Tab5 default is **11 dBm**; `auto` is the chip's own 20 dBm. On USB power with no pack and the charger off, the radio chip kept being power-on reset at 20 dBm — three times in under four hours, two of them taking Wi-Fi down for about 17 minutes — and ran 7 hours without one at 11 dBm. After a forced reset of the chip it died again at its first scan on three re-initialisations in a row at 20 dBm, and associated about 8 s after its return on three out of three with the cap set before the scan; a SoftAP switched from 11 to 20 dBm lost the chip within 16 s. The supply voltage itself was not measured. The cap is set before Wi-Fi starts, again once the link is up (after the association, or once the SoftAP is running) and after every reconnection, because the chip forgets it when it restarts and may when its Wi-Fi country changes. A lower cap shortens the range. After the link comes up, a successful check prints `M3-lab: Wi-Fi TX power limit 11 dBm (driver verified)`. This confirms the value reported by the driver. Actual radio output can vary.
 
@@ -386,7 +388,7 @@ ES_BOARD=tab5 bash linux/release-build.sh --vendor /path/to/out --profile m3-lab
 
 `release-build.sh` is the same wrapper the release workflow calls; it sets the three `NOMMU_*` variables that are the release settings of the user-pool allocator, then runs `linux/build-c68.sh`. This compiles the boot shim, the Linux 7.2 SMP kernel with the Tab5 device tree and patches, and the Buildroot root filesystem with BusyBox, Dropbear, MicroPython and the ESP-Hosted-NG driver. Without `ES_BOARD=tab5` the build is for the Stamp-P4.
 
-`linux/tools/package-release.py --board tab5 --build-output /path/to/out --boot-image /path/to/out/buildroot/images/boot.img --output release --version v0.8.12` makes the release files.
+`linux/tools/package-release.py --board tab5 --build-output /path/to/out --boot-image /path/to/out/buildroot/images/boot.img --output release --version v0.8.13` makes the release files.
 
 ---
 
