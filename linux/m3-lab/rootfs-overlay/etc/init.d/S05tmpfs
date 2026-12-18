@@ -486,7 +486,9 @@ start() {
 				read -r def_host < /etc/board/default-hostname 2>/dev/null || true
 				def_host=${def_host:-tab5}
 				dev_hdr='# Tab5 Boot & Hardware Configuration
-# Device: M5Stack Tab5 (ESP32-P4 + C6 SDIO)'
+# Device: M5Stack Tab5 (ESP32-P4 + C6 SDIO)
+# SoftAP defaults to /24. Use /27 to reduce subnet probes (.1 to .30 only).
+#wifi_ap_prefix=27'
 			fi
 			cat << EOF > /boot/config.txt 2>/dev/null || true
 ${dev_hdr}
