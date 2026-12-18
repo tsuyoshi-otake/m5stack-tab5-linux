@@ -287,5 +287,19 @@ grep -q 'if (hogp_setup(&h, 1) < 0)' "$src" &&
 	ok "daemon sessions run the same HOGP setup" ||
 	bad "hogp_session does not use hogp_setup"
 
+# 14. #100. Restrict only passive reconnect scanning. A missing or
+# rejected setting is nonfatal and must not trigger continuous discovery.
+scan_cmd="4c 00 00 00 0a 00 0d 00 02 00 02 0e 00 02 12 00"
+is "passive scan interval and window only" "$(run bgscan ok)" "rc=0 $scan_cmd"
+for reply in reject failed timeout; do
+	is "scan defaults: $reply" "$(run bgscan "$reply")" "rc=-1 $scan_cmd"
+done
+awk '/^static int daemon_setup\(/,/^}/ {
+	if (/set_background_scan\(mgmt\)/) timing = NR
+	if (/mgmt_send\(mgmt, MGMT_OP_ADD_DEVICE/) arm = NR
+} END { exit !(timing && arm && timing < arm) }' "$src" &&
+	ok "daemon sets timing before arming auto-connect on every setup" ||
+	bad "reconnect scan configured too late or missing"
+
 [ "$fails" -eq 0 ] && echo "PASS: $checks checks" ||
 	{ echo "FAILED: $fails of $checks checks"; exit 1; }

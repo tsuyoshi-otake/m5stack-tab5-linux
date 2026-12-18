@@ -111,6 +111,7 @@ struct mgmt_addr_info {
 #define MGMT_OP_LOAD_IRKS		0x0030
 #define MGMT_OP_ADD_DEVICE		0x0033
 #define MGMT_OP_REMOVE_DEVICE		0x0034
+#define MGMT_OP_SET_DEF_SYSTEM_CONFIG	0x004C
 
 #define MGMT_EV_CMD_COMPLETE		0x0001
 #define MGMT_EV_CMD_STATUS		0x0002
@@ -2124,6 +2125,48 @@ static int cmd_forget(const char *arg)
  * when the index goes away.
  */
 
+/* The C6 shares one radio with Wi-Fi. Linux's default passive scan
+ * occupies 30 ms of every 60 ms, enough to lose SoftAP uplink frames
+ * while waiting for an absent keyboard (#100). Use 11.25 ms in 320 ms.
+ * These two controller defaults apply to background scanning only.
+ * Discovery, connection establishment and active links keep their timings.
+ * Send them before ADD_DEVICE on every controller (re)initialization.
+ */
+static int set_background_scan(int mgmt)
+{
+	/* Linux mgmt_config.c, little-endian TLVs in 0.625 ms units. */
+	static const struct {
+		uint16_t type;
+		uint8_t len;
+		uint16_t value;
+	} __attribute__((packed)) params[] = {
+		{ 0x000d, 2, 512 }, /* le_scan_interval */
+		{ 0x000e, 2,  18 }, /* le_scan_window */
+	};
+
+	if (mgmt_send(mgmt, MGMT_OP_SET_DEF_SYSTEM_CONFIG, HCI_DEV,
+		      params, sizeof(params)) < 0)
+		return -1;
+
+	/* Command Complete and Command Status share the opcode/status prefix.
+	 * As for the key-load drain below, GET_CONNECTIONS recovers links
+	 * established during setup. Never block reconnect on an older kernel.
+	 */
+	for (int k = 0; k < 16; k++) {
+		int ev = mgmt_recv(mgmt, rxbuf, sizeof(rxbuf), 250);
+		if (ev <= 0) break;
+		if (ev != MGMT_EV_CMD_COMPLETE && ev != MGMT_EV_CMD_STATUS)
+			continue;
+		struct mgmt_hdr *h = (void *)rxbuf;
+		struct mgmt_ev_cmd_status *s = (void *)(rxbuf + sizeof(*h));
+		if (h->index != HCI_DEV || h->len < sizeof(*s) ||
+		    s->opcode != MGMT_OP_SET_DEF_SYSTEM_CONFIG)
+			continue;
+		return ev == MGMT_EV_CMD_COMPLETE && !s->status ? 0 : -1;
+	}
+	return -1;
+}
+
 /* adapter_up + key load + background-scan arm; returns the bgscan
  * flag for the wait loop */
 static int daemon_setup(int mgmt, uint8_t *buf)
@@ -2133,6 +2176,9 @@ static int daemon_setup(int mgmt, uint8_t *buf)
 		while (adapter_up(mgmt, 0)) usleep(2000000);
 		printf("daemon: adapter up\n");
 	}
+
+	if (set_background_scan(mgmt) < 0)
+		printf("daemon: cannot set LE background scan timing, keeping controller defaults\n");
 
 	/* feed stored keys to the kernel so SMP can encrypt on connect */
 	{

@@ -270,6 +270,33 @@ int main(int argc, char **argv)
 		return 2;
 	}
 
+	if (argc == 3 && !strcmp(argv[1], "bgscan")) {
+		/* Queue an unrelated completion and a reply from hci1 before
+		 * the real response. No controller or stored keys required. */
+		uint8_t reply[] = {1, 0, 0, 0, 3, 0, 5, 0, 0};
+		uint8_t wire[64];
+		if (write(sv[1], reply, sizeof(reply)) != sizeof(reply)) return 2;
+		reply[6] = 0x4c;
+		reply[2] = 1;
+		if (write(sv[1], reply, sizeof(reply)) != sizeof(reply)) return 2;
+		reply[2] = 0;
+		if (!strcmp(argv[2], "reject")) {
+			reply[0] = 2;
+			reply[8] = 1;
+		} else if (!strcmp(argv[2], "failed")) {
+			reply[8] = 3;
+		}
+		if (strcmp(argv[2], "timeout") &&
+		    write(sv[1], reply, sizeof(reply)) != sizeof(reply)) return 2;
+		int rc = set_background_scan(sv[0]);
+		ssize_t n = recv(sv[1], wire, sizeof(wire), MSG_DONTWAIT);
+		if (n <= 0) return 2;
+		printf("rc=%d", rc);
+		for (ssize_t i = 0; i < n; i++) printf(" %02x", wire[i]);
+		printf("\n");
+		return 0;
+	}
+
 	if (argc >= 4 && !strcmp(argv[1], "read")) {
 		static uint8_t val[1024], out[1024];
 		int len = atoi(argv[2]);
