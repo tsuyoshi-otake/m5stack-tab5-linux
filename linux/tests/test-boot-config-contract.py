@@ -223,6 +223,11 @@ def main() -> None:
     assert "sig_if_running udhcpc USR1" in network
     # #103: apply the selected prefix to the interface, DHCP and both
     # status paths. The shell tests exercise selection and recovery.
+    for template in (s05, post_build):
+        # Only the Tab5 creates a new config with the smaller subnet.
+        header = template.split("dev_hdr='# Tab5 Boot", 1)[1].split("'", 1)[0]
+        assert "wifi_ap_prefix=27" in header.splitlines()
+        assert template.count("\nwifi_ap_prefix=27") == 1
     ap = network.split("\nstart() {", 1)[1].split("# STA / managed", 1)[0]
     assert ap.index("ap_subnet\n") < ap.index(
         'ifconfig wlan0 192.168.4.1 netmask "$AP_MASK" up'

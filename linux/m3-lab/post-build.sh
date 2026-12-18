@@ -271,8 +271,8 @@ make_boot_template() {
 		def_host=${def_host:-tab5}
 		dev_hdr='# Tab5 Boot & Hardware Configuration
 # Device: M5Stack Tab5 (ESP32-P4 + C6 SDIO)
-# SoftAP defaults to /24. Use /27 to reduce subnet probes (.1 to .30 only).
-#wifi_ap_prefix=27'
+# Limit SoftAP subnet probes to .1 through .30. Use 24 for static IPs above .30.
+wifi_ap_prefix=27'
 	fi
 	cat > "${stage}/config.txt" <<EOF
 ${dev_hdr}
